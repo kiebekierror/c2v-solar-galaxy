@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>深藍科幻銀河 — 9:16 1080×1920</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    html,body { height:100%; margin:0; background:#000; display:flex; align-items:center; justify-content:center; }
+    #container { display:flex; flex-direction:column; align-items:center; gap:10px; }
+    canvas { width:360px; height:640px; /* preview scale on page */ background:#000; image-rendering:optimizeQuality; box-shadow:0 20px 60px rgba(0,0,0,0.7); }
+    button { padding:10px 16px; border-radius:8px; border:none; cursor:pointer; background:linear-gradient(90deg,#0ea5a5,#0b63ff); color:#fff; font-weight:700; }
+    a { color:#7fd1ff; display:inline-block; margin-top:6px; }
+    .note { font-size:12px; color:#9aa7c7; opacity:0.9; }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <canvas id="canvas" width="1080" height="1920"></canvas>
+    <div>
+      <button id="startBtn">開始錄製 60 秒（1080×1920, 30fps）</button>
+      <a id="downloadLink" style="display:none" download="deep_blue_galaxy_60s.webm">下載影片</a>
+    </div>
+    <div class="note">預覽已縮放；建議桌面 Chrome/Edge 使用。錄製完成後會顯示下載連結。</div>
+  </div>
+
+  <script>
+  // ====== 設定 ======
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const W = canvas.width, H = canvas.height;
+  const FPS = 30;
+  const FRAME_INTERVAL = 1000 / FPS;
+  const DURATION_MS = 60 * 1000;
+  const TWO_PI = Math.PI * 2;
+
+  // ====== 性能優化：預渲染資源（nebula, star textures, swirl mask） ======
+  function createOffscreen(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  // Nebula blobs (soft watercolor-like)
+  const nebulaCanvas = createOffscreen(W, H);
+  const nebCtx = nebulaCanvas.getContext('2d');
+  function buildNebula() {
+    nebCtx.clearRect(0,0,W,H);
+    // base soft gradient
+    const g = nebCtx.createLinearGradient(0,0,W,H);
+    g.addColorStop(0, '#001022');
+    g.addColorStop(1, '#001a2b');
+    nebCtx.fillStyle = g;
+    nebCtx.fillRect(0,0,W,H);
+
+    // several colored soft blobs
+    const blobs = [
+      { x: W*0.35, y: H*0.28, r: W*0.6, hue: 190, sat: 80, light: 55, alpha: 0.12 },
+      { x: W*0.6,  y: H*0.4,  r: W*0.45, hue: 210, sat: 90, light: 50, alpha: 0.14 },
+      { x: W*0.45, y: H*0.55, r: W*0.5,  hue: 160, sat: 70, light: 45, alpha: 0.08 },
+      { x: W*0.7,  y: H*0.2,  r: W*0.35, hue: 230, sat: 80, light: 60, alpha: 0.06 }
+    ];
+    blobs.forEach(b => {
+      const rg = nebCtx.createRadialGradient(b.x, b.y, b.r*0.05, b.x, b.y, b.r);
+      rg.addColorStop(0, `hsla(${b.hue}, ${b.sat}%, ${b.light}%, ${b.alpha})`);
+      rg.addColorStop(0.4, `hsla(${b.hue}, ${b.sat}%, ${b.light-10}%, ${b.alpha*0.8})`);
+      rg.addColorStop(1, `hsla(${b.hue}, ${b.sat}%, ${b.light-30}%, 0)`);
+      nebCtx.globalCompositeOperation = 'lighter';
+      nebCtx.fillStyle = rg;
+      nebCtx.beginPath();
+      nebCtx.arc(b.x, b.y, b.r, 0, TWO_PI);
+      nebCtx.fill();
+    });
+
+    // subtle noise overlay to break banding
+    const noise = nebCtx.createImageData(W, H);
+    for (let i=0;i<noise.data.length;i+=4) {
+      const v = (Math.random()*30)|0;
+      noise.data[i]=v; noise.data[i+1]=v; noise.data[i+2]=v; noise.data[i+3]=8;
+    }
+    nebCtx.globalCompositeOperation = 'overlay';
+    nebCtx.putImageData(noise,0,0);
+    nebCtx.globalCompositeOperation = 'source-over';
+  }
+  buildNebula();
+
+  // Star field texture (many tiny faint points baked into a canvas)
+  const starCanvas = createOffscreen(W, H);
+  const starCtx = starCanvas.getContext('2d');
+  function buildStarField() {
+    starCtx.clearRect(0,0,W,H);
+    starCtx.fillStyle = '#000';
+    starCtx.fillRect(0,0,W,H);
+    // layered stars: faint dense layer + sparse bright layer
+    for (let i=0;i<1200;i++) {
+      const x = Math.random()*W, y = Math.random()*H;
+      const r = Math.random()*1.2;
+      const a = 0.06 + Math.random()*0.18;
+      starCtx.fillStyle = `rgba(180,210,255,${a})`;
+      starCtx.beginPath();
+      starCtx.arc(x,y,r,0,TWO_PI);
+      starCtx.fill();
+    }
+    for (let i=0;i<180;i++) {
+      const x = Math.random()*W, y = Math.random()*H;
+      const r = 0.8 + Math.random()*2.2;
+      const a = 0.6 + Math.random()*0.4;
+      starCtx.fillStyle = `rgba(220,240,255,${a})`;
+      starCtx.beginPath();
+      starCtx.arc(x,y,r,0,TWO_PI);
+      starCtx.fill();
+      // small glow
+      const g = starCtx.createRadialGradient(x,y,r*0.2,x,y,r*6);
+      g.addColorStop(0, `rgba(200,230,255,${a*0.6})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      starCtx.fillStyle = g;
+      starCtx.beginPath();
+      starCtx.arc(x,y,r*6,0,TWO_PI);
+      starCtx.fill();
+    }
+  }
+  buildStarField();
+
+  // Swirl mask (subtle spiral lines to suggest motion) - precompute a small texture and rotate when drawing
+  const swirlCanvas = createOffscreen(W, H);
+  const swirlCtx = swirlCanvas.getContext('2d');
+  function buildSwirl() {
+    swirlCtx.clearRect(0,0,W,H);
+    swirlCtx.translate(W/2, H/2);
+    for (let i=0;i<6;i++) {
+      swirlCtx.save();
+      swirlCtx.rotate(i * Math.PI / 3);
+      for (let t=0;t<1;t+=0.01) {
+        const r = t * Math.min(W,H) * 0.6;
+        const angle = t * 8 * Math.PI;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r * 0.45;
+        swirlCtx.fillStyle = `rgba(120,160,255,${0.02 + 0.02*Math.sin(t*30)})`;
+        swirlCtx.beginPath();
+        swirlCtx.ellipse(x, y, 2 + t*6, 0.6 + t*2, 0, 0, TWO_PI);
+        swirlCtx.fill();
+      }
+      swirlCtx.restore();
+    }
+    swirlCtx.setTransform(1,0,0,1,0,0);
+  }
+  buildSwirl();
+
+  // ====== 太陽（火球）與電子雲設定 ======
+  const sun = { x: W/2, y: H*0.68, radius: 90 };
+  const sunOrbitRadius = H * 0.22;
+  const sunOrbitSpeed = 0.00045;
+
+  // 電子雲：少量軌道線 + 多個小光點（但光點數量控制在效能範圍）
+  const ORBIT_RINGS = 5;
+  const ELECTRON_COUNT = 80; // 控制效能
+  const electrons = [];
+  for (let i=0;i<ELECTRON_COUNT;i++) {
+    electrons.push({
+      orbit: Math.floor(Math.random()*ORBIT_RINGS),
+      baseR: 40 + Math.random()*160,
+      speed: 0.001 + Math.random()*0.006,
+      phase: Math.random()*TWO_PI,
+      size: 1 + Math.random()*3,
+      color: Math.random() < 0.6 ? 'rgba(170,220,255,0.95)' : 'rgba(200,255,220,0.95)',
+      tilt: (Math.random()-0.5)*0.9
+    });
+  }
+
+  // 少量近景 spark（前景動態點）以增加層次
+  const foregroundSparks = [];
+  for (let i=0;i<40;i++) {
+    foregroundSparks.push({
+      x: Math.random()*W,
+      y: Math.random()*H,
+      speed: 0.00005 + Math.random()*0.0002,
+      size: 1 + Math.random()*3,
+      phase: Math.random()*TWO_PI
+    });
+  }
+
+  // ====== 音效（輕柔科幻 pad） ======
+  let audioCtx = null, audioDestination = null, activeOsc = [];
+  function setupAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioDestination = audioCtx.createMediaStreamDestination();
+
+    const master = audioCtx.createGain();
+    master.gain.value = 0.08;
+    master.connect(audioDestination);
+
+    const now = audioCtx.currentTime;
+    const end = now + DURATION_MS/1000 + 1;
+
+    const configs = [
+      { type:'sine', freq: 110 },
+      { type:'triangle', freq: 220 },
+      { type:'sine', freq: 330 }
+    ];
+    activeOsc = configs.map(cfg => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = cfg.type;
+      osc.frequency.setValueAtTime(cfg.freq, now);
+
+      // LFO for vibrato
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.frequency.value = 0.02 + Math.random()*0.04;
+      lfoGain.gain.value = 20 + Math.random()*40;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      // filter for warmth
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1200;
+
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.6, now + 4);
+      gain.gain.linearRampToValueAtTime(0.35, end - 4);
+      gain.gain.linearRampToValueAtTime(0, end);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(end);
+      lfo.stop(end);
+
+      return { osc, lfo, gain, filter };
+    });
+
+    // gentle filtered noise burst occasionally (not continuous)
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.value = 0.0;
+    noiseGain.connect(master);
+    // schedule small rises
+    for (let t=2; t < DURATION_MS/1000; t += 8 + Math.random()*6) {
+      noiseGain.gain.setValueAtTime(0, now + t - 0.01);
+      noiseGain.gain.linearRampToValueAtTime(0.06, now + t + 0.6);
+      noiseGain.gain.linearRampToValueAtTime(0.0, now + t + 2.0);
+    }
+    // create noise source via buffer
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1)*0.5;
+    const noiseSrc = audioCtx.createBufferSource();
+    noiseSrc.buffer = buffer;
+    const noiseFilter = audioCtx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.value = 600;
+    noiseSrc.loop = true;
+    noiseSrc.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseSrc.start(now);
+    noiseSrc.stop(end);
+
+    return audioDestination;
+  }
+
+  function stopAudio() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    activeOsc.forEach(o => {
+      try {
+        o.gain.gain.cancelScheduledValues(now);
+        o.gain.gain.linearRampToValueAtTime(0, now + 0.5);
+        o.osc.stop(now + 0.6);
+        o.lfo.stop(now + 0.6);
+      } catch(e){}
+    });
+    activeOsc = [];
+  }
+
+  // ====== MediaRecorder ======
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  const startBtn = document.getElementById('startBtn');
+  const downloadLink = document.getElementById('downloadLink');
+
+  function setupRecorder() {
+    const canvasStream = canvas.captureStream(FPS);
+    const audioDest = setupAudio();
+    const mixed = new MediaStream();
+    canvasStream.getVideoTracks().forEach(t => mixed.addTrack(t));
+    audioDest.stream.getAudioTracks().forEach(t => mixed.addTrack(t));
+
+    const options = { mimeType: 'video/webm;codecs=vp9,opus' };
+    mediaRecorder = new MediaRecorder(mixed, options);
+    recordedChunks = [];
+    mediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size) recordedChunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      stopAudio();
+      const blob = new Blob(recordedChunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      downloadLink.href = url;
+      downloadLink.style.display = 'inline-block';
+      downloadLink.textContent = '下載影片（WebM）';
+    };
+  }
+
+  // ====== 繪製函數（輕量、動漫風） ======
+  let lastFrameTime = 0;
+  let startTime = null;
+  let rafId = null;
+
+  function updateSunPos(elapsed) {
+    const angle = elapsed * sunOrbitSpeed;
+    sun.x = W/2 + Math.cos(angle) * sunOrbitRadius;
+    sun.y = H*0.35 + Math.sin(angle) * sunOrbitRadius * 0.9 + H*0.25;
+  }
+
+  function drawFrame(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+
+    // 節流到 30fps
+    if (!lastFrameTime) lastFrameTime = timestamp;
+    const delta = timestamp - lastFrameTime;
+    if (delta < FRAME_INTERVAL) {
+      rafId = requestAnimationFrame(drawFrame);
+      return;
+    }
+    lastFrameTime = timestamp;
+
+    // 背景：nebula + star field + swirl (rotating slightly)
+    ctx.clearRect(0,0,W,H);
+    // base nebula
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(nebulaCanvas, 0, 0);
+
+    // rotating swirl overlay (subtle)
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.translate(W/2, H/2);
+    ctx.rotate(elapsed * 0.00006);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(swirlCanvas, -W/2, -H/2);
+    ctx.restore();
+
+    // star field (baked) with slight parallax movement
+    const starOffsetX = Math.sin(elapsed * 0.00003) * 20;
+    const starOffsetY = Math.cos(elapsed * 0.00002) * 12;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(starCanvas, starOffsetX, starOffsetY);
+    ctx.globalAlpha = 1.0;
+
+    // subtle vignette
+    const vignette = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.2, W/2, H/2, Math.max(W,H));
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0,0,W,H);
+
+    // 更新太陽位置
+    updateSunPos(elapsed);
+
+    // 太陽火球（光暈 + core）
+    // glow
+    const glowR = sun.radius * (2.6 + 0.2*Math.sin(elapsed*0.002));
+    const glow = ctx.createRadialGradient(sun.x, sun.y, sun.radius*0.2, sun.x, sun.y, glowR);
+    glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+    glow.addColorStop(0.2, 'rgba(180,220,255,0.9)');
+    glow.addColorStop(0.5, 'rgba(80,160,255,0.45)');
+    glow.addColorStop(1, 'rgba(0,40,80,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, glowR, 0, TWO_PI);
+    ctx.fill();
+
+    // core
+    const core = ctx.createRadialGradient(sun.x - sun.radius*0.15, sun.y - sun.radius*0.15, 1, sun.x, sun.y, sun.radius);
+    core.addColorStop(0, '#e8f8ff');
+    core.addColorStop(0.4, '#9fe0ff');
+    core.addColorStop(1, '#2fb0ff');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, sun.radius, 0, TWO_PI);
+    ctx.fill();
+
+    // small animated filaments on fireball (lightweight)
+    ctx.strokeStyle = 'rgba(200,240,255,0.12)';
+    ctx.lineWidth = 1.2;
+    for (let i=0;i<18;i++) {
+      const a = (i/18)*TWO_PI + elapsed*0.0005;
+      const r1 = sun.radius * (0.9 + 0.06*Math.sin(elapsed*0.003 + i));
+      const r2 = sun.radius * (1.05 + 0.18*Math.sin(elapsed*0.004 + i*0.7));
+      ctx.beginPath();
+      ctx.moveTo(sun.x + Math.cos(a)*r1, sun.y + Math.sin(a)*r1);
+      ctx.lineTo(sun.x + Math.cos(a)*r2, sun.y + Math.sin(a)*r2);
+      ctx.stroke();
+    }
+
+    // 原子軌道風格的軌道線（幾條）
+    ctx.save();
+    ctx.translate(sun.x, sun.y);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(200,230,255,0.12)';
+    ctx.lineWidth = 1.4;
+    for (let i=0;i<ORBIT_RINGS;i++) {
+      ctx.save();
+      const tilt = -Math.PI/6 + (i/ORBIT_RINGS)*(Math.PI/3);
+      ctx.rotate(tilt + Math.sin(elapsed*0.0002 + i)*0.02);
+      const r = 40 + i*36;
+      ctx.beginPath();
+      ctx.ellipse(0,0,r, r*0.42, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 電子光點（小光暈 + 核心）
+    for (let i=0;i<electrons.length;i++) {
+      const e = electrons[i];
+      const angle = elapsed * e.speed + e.phase;
+      const r = e.baseR;
+      const x = Math.cos(angle) * r;
+      const y = Math.sin(angle) * r * (0.38 + 0.4 * Math.sin(e.tilt || 0));
+      // glow
+      const g = ctx.createRadialGradient(sun.x + x, sun.y + y, 0, sun.x + x, sun.y + y, e.size*4);
+      g.addColorStop(0, e.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sun.x + x, sun.y + y, e.size*4, 0, TWO_PI);
+      ctx.fill();
+      // core
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sun.x + x, sun.y + y, e.size, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 少量前景 sparkles（增加動感）
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i=0;i<foregroundSparks.length;i++) {
+      const s = foregroundSparks[i];
+      const t = elapsed * s.speed + s.phase;
+      const x = (s.x + Math.sin(t*0.7)*120) % (W + 200) - 100;
+      const y = (s.y + Math.cos(t*0.9)*80) % H;
+      const r = s.size * (0.6 + 0.6*Math.abs(Math.sin(t*1.3)));
+      ctx.fillStyle = `rgba(200,230,255,${0.15 + 0.6*Math.abs(Math.sin(t*1.1))})`;
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,TWO_PI);
+      ctx.fill();
+    }
+
+    // subtle vignette edge again to keep focus center
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = vignetteGradient();
+    ctx.fillRect(0,0,W,H);
+
+    // 結束條件
+    if (elapsed < DURATION_MS) {
+      rafId = requestAnimationFrame(drawFrame);
+    } else {
+      // stop recorder externally
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    }
+  }
+
+  // helper vignette gradient (reused)
+  function vignetteGradient() {
+    const g = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.2, W/2, H/2, Math.max(W,H));
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.35)');
+    return g;
+  }
+
+  // ====== 控制按鈕流程 ======
+  startBtn.addEventListener('click', async () => {
+    downloadLink.style.display = 'none';
+    startBtn.disabled = true;
+    startBtn.textContent = '錄製中…（60 秒）';
+
+    // resume audio context on user gesture
+    if (!audioCtx) {
+      setupAudio();
+      try { await audioCtx.resume(); } catch(e){}
+    }
+
+    setupRecorder();
+    try { await audioCtx.resume(); } catch(e){}
+
+    // reset timers
+    lastFrameTime = 0;
+    startTime = null;
+    if (rafId) cancelAnimationFrame(rafId);
+
+    mediaRecorder.start();
+    rafId = requestAnimationFrame(drawFrame);
+
+    // safety stop
+    setTimeout(() => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    }, DURATION_MS + 3000);
+
+    // re-enable button after recording finishes (onstop handler will show link)
+    mediaRecorder.onstop = () => {
+      stopAudio();
+      const blob = new Blob(recordedChunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      downloadLink.href = url;
+      downloadLink.style.display = 'inline-block';
+      downloadLink.textContent = '下載影片（WebM）';
+      startBtn.disabled = false;
+      startBtn.textContent = '開始錄製 60 秒（1080×1920, 30fps）';
+    };
+  });
+
+  // 初次在畫面上就畫一幀作為預覽
+  requestAnimationFrame((t)=>{ lastFrameTime = 0; startTime = t; drawFrame(t); });
+
+  </script>
+</body>
+</html>
+
