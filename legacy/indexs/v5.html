@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>銀河太陽系動畫錄製</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #000;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #eee;
+    }
+    #ui {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(0,0,0,0.6);
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.2);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      backdrop-filter: blur(10px);
+    }
+    button {
+      cursor: pointer;
+      border-radius: 999px;
+      border: none;
+      padding: 6px 14px;
+      font-size: 14px;
+      background: linear-gradient(135deg,#ff6ac1,#7f7bff);
+      color: #fff;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    #status {
+      font-size: 13px;
+      opacity: 0.8;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <button id="startBtn">開始錄製 60 秒</button>
+    <span id="status">待命中…</span>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    // === 基本參數 ===
+    const FPS = 30;
+    const DURATION_SEC = 60;
+    const WIDTH = 1080;   // 9:16 垂直
+    const HEIGHT = 1920;
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+
+    const startBtn = document.getElementById('startBtn');
+    const statusEl = document.getElementById('status');
+
+    // === 視覺元素預計算 ===
+    const galaxyCenter = { x: WIDTH / 2, y: HEIGHT / 2 };
+    const stars = [];
+    const STAR_COUNT = 250;
+
+    for (let i = 0; i < STAR_COUNT; i++) {
+      stars.push({
+        x: Math.random() * WIDTH,
+        y: Math.random() * HEIGHT,
+        r: Math.random() * 1.5 + 0.3,
+        alpha: Math.random() * 0.6 + 0.2,
+        color: Math.random() < 0.2 ? '#aaf' : '#fff'
+      });
+    }
+
+    // 行星設定（相對太陽）
+    const planets = [
+      { radius: 10, orbitR: 70,  speed: 0.9,  color: '#ffd27f' },
+      { radius: 12, orbitR: 110, speed: 0.7,  color: '#7fe0ff' },
+      { radius: 14, orbitR: 150, speed: 0.55, color: '#ff9f7f' },
+      { radius: 18, orbitR: 200, speed: 0.4,  color: '#9fff7f' },
+      { radius: 22, orbitR: 260, speed: 0.3,  color: '#c77fff' }
+    ];
+
+    // === 動畫狀態 ===
+    let startTime = null;
+    let animationFrameId = null;
+
+    // === 音訊：簡單的環境電子感背景 ===
+    let audioCtx = null;
+    let masterGain = null;
+
+    function setupAudio() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.15;
+
+      // 簡單 pad：兩個 detuned sawtooth + filter
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc2.type = 'sawtooth';
+      osc1.frequency.value = 220;
+      osc2.frequency.value = 220 * 1.01;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1200;
+      filter.Q.value = 1;
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+
+      osc1.start();
+      osc2.start();
+
+      // 緩慢調制濾波器，營造宇宙漂浮感
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.frequency.value = 0.05;
+      lfoGain.gain.value = 600;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start();
+    }
+
+    // 將 AudioContext 輸出導向 MediaRecorder
+    function getAudioStreamNode() {
+      const dest = audioCtx.createMediaStreamDestination();
+      masterGain.disconnect();
+      masterGain.connect(dest);
+      masterGain.connect(audioCtx.destination); // 同時本地播放
+      return dest.stream;
+    }
+
+    // === 繪製函式 ===
+    function drawGalaxyBackground() {
+      // 漫畫風銀河：多層漸層 + 模糊感
+      const grad = ctx.createRadialGradient(
+        galaxyCenter.x, galaxyCenter.y, 0,
+        galaxyCenter.x, galaxyCenter.y, Math.max(WIDTH, HEIGHT) * 0.7
+      );
+      grad.addColorStop(0, '#1b0b33');
+      grad.addColorStop(0.3, '#2b1b55');
+      grad.addColorStop(0.6, '#050816');
+      grad.addColorStop(1, '#000000');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // 銀河盤：淡淡的螺旋臂
+      ctx.save();
+      ctx.translate(galaxyCenter.x, galaxyCenter.y);
+      ctx.rotate(-Math.PI / 6);
+      for (let arm = 0; arm < 4; arm++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * arm) / 4);
+        for (let i = 0; i < 400; i++) {
+          const t = i / 400;
+          const r = t * WIDTH * 0.7;
+          const angle = t * 4 * Math.PI;
+          const x = Math.cos(angle) * r * (0.7 + 0.3 * Math.random());
+          const y = Math.sin(angle) * r * (0.7 + 0.3 * Math.random());
+          const alpha = (1 - t) * 0.25;
+          ctx.fillStyle = `rgba(180,160,255,${alpha})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 靜態星點
+      for (const s of stars) {
+        ctx.globalAlpha = s.alpha;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawSunAndPlanets(t) {
+      // t: 秒
+      // 太陽繞銀河中心橢圓軌道
+      const orbitA = WIDTH * 0.32;
+      const orbitB = HEIGHT * 0.18;
+      const angularSpeed = (2 * Math.PI) / 40; // 40 秒一圈
+      const angle = t * angularSpeed;
+
+      const sunX = galaxyCenter.x + orbitA * Math.cos(angle);
+      const sunY = galaxyCenter.y + orbitB * Math.sin(angle);
+
+      // 彗星尾巴殘影
+      const tailSegments = 18;
+      for (let i = 0; i < tailSegments; i++) {
+        const tt = t - i * 0.06;
+        if (tt < 0) continue;
+        const a = tt * angularSpeed;
+        const x = galaxyCenter.x + orbitA * Math.cos(a);
+        const y = galaxyCenter.y + orbitB * Math.sin(a);
+        const alpha = 0.12 * (1 - i / tailSegments);
+        const radius = 40 - i * 1.2;
+
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        grad.addColorStop(0, `rgba(255,255,255,${alpha})`);
+        grad.addColorStop(0.3, `rgba(255,220,160,${alpha})`);
+        grad.addColorStop(1, `rgba(255,120,200,0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 太陽本體（偏彗星感）
+      const sunRadius = 32;
+      const sunGrad = ctx.createRadialGradient(
+        sunX, sunY, 0,
+        sunX, sunY, sunRadius * 2.2
+      );
+      sunGrad.addColorStop(0, '#ffffff');
+      sunGrad.addColorStop(0.3, '#ffe6b8');
+      sunGrad.addColorStop(0.7, '#ff9fd6');
+      sunGrad.addColorStop(1, 'rgba(255,0,120,0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunRadius * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff8d0';
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 行星軌道 + 行星
+      planets.forEach((p, idx) => {
+        const orbitAngle = t * p.speed + idx * 0.8;
+        const px = sunX + Math.cos(orbitAngle) * p.orbitR;
+        const py = sunY + Math.sin(orbitAngle) * p.orbitR;
+
+        // 軌道線
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, p.orbitR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 行星光暈
+        const pg = ctx.createRadialGradient(px, py, 0, px, py, p.radius * 2);
+        pg.addColorStop(0, p.color);
+        pg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(px, py, p.radius * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 行星本體
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 簡單高光
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.beginPath();
+        ctx.arc(px - p.radius * 0.4, py - p.radius * 0.4, p.radius * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function renderFrame(timestamp) {
+      if (!startTime) startTime = timestamp;
+      const elapsedMs = timestamp - startTime;
+      const t = elapsedMs / 1000; // 秒
+
+      // 清畫面
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+      // 背景銀河（靜止）
+      drawGalaxyBackground();
+
+      // 太陽 + 行星（唯一動態）
+      drawSunAndPlanets(t);
+
+      if (elapsedMs < DURATION_SEC * 1000) {
+        animationFrameId = requestAnimationFrame(renderFrame);
+      }
+    }
+
+    // === 錄製 ===
+    let mediaRecorder = null;
+    let recordedChunks = [];
+
+    async function startRecording() {
+      startBtn.disabled = true;
+      statusEl.textContent = '初始化音訊與錄製中…';
+
+      if (!audioCtx) {
+        setupAudio();
+      }
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+
+      // Canvas 視訊流
+      const canvasStream = canvas.captureStream(FPS);
+
+      // 音訊流
+      const audioStream = getAudioStreamNode();
+
+      // 合併成一個 MediaStream
+      const combinedStream = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...audioStream.getAudioTracks()
+      ]);
+
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(combinedStream, {
+        mimeType: 'video/webm;codecs=vp9,opus'
+      });
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          recordedChunks.push(e.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'galaxy_sun_system_9x16_60s.webm';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        statusEl.textContent = '錄製完成，已下載影片。';
+        startBtn.disabled = false;
+      };
+
+      // 啟動動畫與錄製
+      startTime = null;
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      animationFrameId = requestAnimationFrame(renderFrame);
+
+      mediaRecorder.start();
+      statusEl.textContent = '錄製中（60 秒）…';
+
+      // 60 秒後停止
+      setTimeout(() => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+        }
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      }, DURATION_SEC * 1000);
+    }
+
+    startBtn.addEventListener('click', () => {
+      startRecording().catch(err => {
+        console.error(err);
+        statusEl.textContent = '發生錯誤：' + err.message;
+        startBtn.disabled = false;
+      });
+    });
+  </script>
+</body>
+</html>
+

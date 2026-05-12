@@ -1,526 +1,665 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="utf-8" />
-  <title>深藍科幻銀河 — 9:16 1080×1920</title>
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <style>
-    html,body { height:100%; margin:0; background:#000; display:flex; align-items:center; justify-content:center; }
-    #container { display:flex; flex-direction:column; align-items:center; gap:10px; }
-    canvas { width:360px; height:640px; /* preview scale on page */ background:#000; image-rendering:optimizeQuality; box-shadow:0 20px 60px rgba(0,0,0,0.7); }
-    button { padding:10px 16px; border-radius:8px; border:none; cursor:pointer; background:linear-gradient(90deg,#0ea5a5,#0b63ff); color:#fff; font-weight:700; }
-    a { color:#7fd1ff; display:inline-block; margin-top:6px; }
-    .note { font-size:12px; color:#9aa7c7; opacity:0.9; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Anime Galaxy Orbit V3</title>
+
+<style>
+html,body{
+    margin:0;
+    background:#000;
+    overflow:hidden;
+}
+
+body{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+canvas{
+    max-height:95vh;
+    aspect-ratio:9/16;
+    background:#000;
+}
+
+#ui{
+    position:fixed;
+    top:12px;
+    left:12px;
+    z-index:20;
+    display:flex;
+    gap:10px;
+}
+
+button{
+    border:none;
+    border-radius:10px;
+    padding:10px 14px;
+    background:#101826;
+    color:#fff;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#1a2740;
+}
+
+#progressWrap{
+    position:fixed;
+    left:12px;
+    bottom:12px;
+    width:320px;
+    height:20px;
+    border-radius:999px;
+    background:rgba(255,255,255,0.12);
+    overflow:hidden;
+    z-index:30;
+    display:none;
+    backdrop-filter:blur(10px);
+}
+
+#progressBar{
+    width:0%;
+    height:100%;
+    background:linear-gradient(
+        90deg,
+        #6ee7ff,
+        #60a5fa,
+        #c084fc
+    );
+}
+
+#progressText{
+    position:fixed;
+    left:12px;
+    bottom:40px;
+    color:white;
+    font-size:14px;
+    font-family:sans-serif;
+    z-index:31;
+    display:none;
+}
+</style>
 </head>
 <body>
-  <div id="container">
-    <canvas id="canvas" width="1080" height="1920"></canvas>
-    <div>
-      <button id="startBtn">開始錄製 60 秒（1080×1920, 30fps）</button>
-      <a id="downloadLink" style="display:none" download="deep_blue_galaxy_60s.webm">下載影片</a>
-    </div>
-    <div class="note">預覽已縮放；建議桌面 Chrome/Edge 使用。錄製完成後會顯示下載連結。</div>
-  </div>
 
-  <script>
-  // ====== 設定 ======
-  const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d', { alpha: false });
-  const W = canvas.width, H = canvas.height;
-  const FPS = 30;
-  const FRAME_INTERVAL = 1000 / FPS;
-  const DURATION_MS = 60 * 1000;
-  const TWO_PI = Math.PI * 2;
+<div id="ui">
+    <button id="previewBtn">Preview</button>
+    <button id="exportBtn">Export WebM</button>
+</div>
 
-  // ====== 性能優化：預渲染資源（nebula, star textures, swirl mask） ======
-  function createOffscreen(w, h) {
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    return c;
-  }
+<div id="progressText">Rendering...</div>
 
-  // Nebula blobs (soft watercolor-like)
-  const nebulaCanvas = createOffscreen(W, H);
-  const nebCtx = nebulaCanvas.getContext('2d');
-  function buildNebula() {
-    nebCtx.clearRect(0,0,W,H);
-    // base soft gradient
-    const g = nebCtx.createLinearGradient(0,0,W,H);
-    g.addColorStop(0, '#001022');
-    g.addColorStop(1, '#001a2b');
-    nebCtx.fillStyle = g;
-    nebCtx.fillRect(0,0,W,H);
+<div id="progressWrap">
+    <div id="progressBar"></div>
+</div>
 
-    // several colored soft blobs
-    const blobs = [
-      { x: W*0.35, y: H*0.28, r: W*0.6, hue: 190, sat: 80, light: 55, alpha: 0.12 },
-      { x: W*0.6,  y: H*0.4,  r: W*0.45, hue: 210, sat: 90, light: 50, alpha: 0.14 },
-      { x: W*0.45, y: H*0.55, r: W*0.5,  hue: 160, sat: 70, light: 45, alpha: 0.08 },
-      { x: W*0.7,  y: H*0.2,  r: W*0.35, hue: 230, sat: 80, light: 60, alpha: 0.06 }
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const W = 1080;
+const H = 1920;
+
+canvas.width = W;
+canvas.height = H;
+
+const CX = W * 0.5;
+const CY = H * 0.5;
+
+const FPS = 30;
+const DURATION = 60;
+const TOTAL_FRAMES = FPS * DURATION;
+
+const progressWrap = document.getElementById("progressWrap");
+const progressBar = document.getElementById("progressBar");
+const progressText = document.getElementById("progressText");
+
+// 隨機小星星的顏色陣列
+const REAL_STAR_COLORS = [
+    "#88aaff", // 偏藍
+    "#aaddff", // 淺藍
+    "#ffffcc", // 偏黃
+    "#ffddaa", // 偏橘
+    "#ffbb99", // 橘紅
+    "#eebbff", // 偏紫
+    "#ffffff"  // 少量白色增加對比
+];
+
+/* =========================================================
+    OFFSCREEN GALAXY
+========================================================= */
+
+const offCanvas = document.createElement("canvas");
+const offCtx = offCanvas.getContext("2d");
+
+offCanvas.width = 900;
+offCanvas.height = 900;
+
+
+/* =========================================================
+    GALAXY GENERATOR
+========================================================= */
+
+function spawnGalaxy(swirlStrength=6.5){
+    const w = offCanvas.width;
+    const h = offCanvas.height;
+
+    offCtx.clearRect(0,0,w,h);
+    offCtx.globalCompositeOperation = "screen";
+
+    const colors = [
+        "rgba(0,70,255,0.06)",
+        "rgba(0,180,255,0.08)",
+        "rgba(140,90,255,0.05)",
+        "rgba(255,120,40,0.04)",
+        "rgba(255,240,120,0.07)"
     ];
-    blobs.forEach(b => {
-      const rg = nebCtx.createRadialGradient(b.x, b.y, b.r*0.05, b.x, b.y, b.r);
-      rg.addColorStop(0, `hsla(${b.hue}, ${b.sat}%, ${b.light}%, ${b.alpha})`);
-      rg.addColorStop(0.4, `hsla(${b.hue}, ${b.sat}%, ${b.light-10}%, ${b.alpha*0.8})`);
-      rg.addColorStop(1, `hsla(${b.hue}, ${b.sat}%, ${b.light-30}%, 0)`);
-      nebCtx.globalCompositeOperation = 'lighter';
-      nebCtx.fillStyle = rg;
-      nebCtx.beginPath();
-      nebCtx.arc(b.x, b.y, b.r, 0, TWO_PI);
-      nebCtx.fill();
+
+    colors.forEach((color,i)=>{
+        const range = w * (0.92 - i * 0.1);
+        for(let j=0;j<180;j++){
+            drawPolygon(offCtx, w/2, h/2, range, color);
+        }
     });
 
-    // subtle noise overlay to break banding
-    const noise = nebCtx.createImageData(W, H);
-    for (let i=0;i<noise.data.length;i+=4) {
-      const v = (Math.random()*30)|0;
-      noise.data[i]=v; noise.data[i+1]=v; noise.data[i+2]=v; noise.data[i+3]=8;
+    applySwirl(offCtx, w, h, swirlStrength);
+
+    /*
+        Dense stars
+    */
+    for(let i=0;i<15000;i++){
+        const x = Math.random()*w;
+        const y = Math.random()*h;
+        const size = Math.random()*1.5;
+        const alpha = 0.08 + Math.random()*0.9;
+        const starColor = REAL_STAR_COLORS[Math.floor(Math.random()*REAL_STAR_COLORS.length)];
+
+        offCtx.globalAlpha = alpha;
+        offCtx.fillStyle = starColor;
+        offCtx.beginPath();
+        offCtx.arc(x, y, size, 0, Math.PI*2);
+        offCtx.fill();
     }
-    nebCtx.globalCompositeOperation = 'overlay';
-    nebCtx.putImageData(noise,0,0);
-    nebCtx.globalCompositeOperation = 'source-over';
-  }
-  buildNebula();
+    
+    offCtx.globalAlpha = 1.0;
 
-  // Star field texture (many tiny faint points baked into a canvas)
-  const starCanvas = createOffscreen(W, H);
-  const starCtx = starCanvas.getContext('2d');
-  function buildStarField() {
-    starCtx.clearRect(0,0,W,H);
-    starCtx.fillStyle = '#000';
-    starCtx.fillRect(0,0,W,H);
-    // layered stars: faint dense layer + sparse bright layer
-    for (let i=0;i<1200;i++) {
-      const x = Math.random()*W, y = Math.random()*H;
-      const r = Math.random()*1.2;
-      const a = 0.06 + Math.random()*0.18;
-      starCtx.fillStyle = `rgba(180,210,255,${a})`;
-      starCtx.beginPath();
-      starCtx.arc(x,y,r,0,TWO_PI);
-      starCtx.fill();
+    /*
+        Soft core
+    */
+    const g = offCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, 180);
+    g.addColorStop(0, "rgba(255,255,220,0.35)");
+    g.addColorStop(0.5, "rgba(255,220,160,0.12)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+
+    offCtx.fillStyle = g;
+    offCtx.fillRect(0,0,w,h);
+
+    return offCanvas;
+}
+
+
+/* =========================================================
+    POLYGON
+========================================================= */
+
+function drawPolygon(targetCtx, x, y, range, color){
+    targetCtx.fillStyle = color;
+    targetCtx.beginPath();
+
+    const px = x + (Math.random()-0.5)*range;
+    const py = y + (Math.random()-0.5)*range;
+    const size = 20 + Math.random() * range * 0.25;
+    const v = 3 + Math.floor(Math.random()*4);
+
+    for(let i=0;i<v;i++){
+        const a = (i/v) * Math.PI * 2;
+        const vx = px + Math.cos(a) * size * Math.random();
+        const vy = py + Math.sin(a) * size * Math.random();
+
+        if(i===0){
+            targetCtx.moveTo(vx,vy);
+        }else{
+            targetCtx.lineTo(vx,vy);
+        }
     }
-    for (let i=0;i<180;i++) {
-      const x = Math.random()*W, y = Math.random()*H;
-      const r = 0.8 + Math.random()*2.2;
-      const a = 0.6 + Math.random()*0.4;
-      starCtx.fillStyle = `rgba(220,240,255,${a})`;
-      starCtx.beginPath();
-      starCtx.arc(x,y,r,0,TWO_PI);
-      starCtx.fill();
-      // small glow
-      const g = starCtx.createRadialGradient(x,y,r*0.2,x,y,r*6);
-      g.addColorStop(0, `rgba(200,230,255,${a*0.6})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      starCtx.fillStyle = g;
-      starCtx.beginPath();
-      starCtx.arc(x,y,r*6,0,TWO_PI);
-      starCtx.fill();
+    targetCtx.fill();
+}
+
+
+/* =========================================================
+    SWIRL
+========================================================= */
+
+function applySwirl(targetCtx, w, h, angle){
+    const imgData = targetCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const copy = new Uint8ClampedArray(data);
+
+    const cx = w/2;
+    const cy = h/2;
+    const rad = w/2;
+
+    for(let y=0;y<h;y++){
+        for(let x=0;x<w;x++){
+            const dx = x-cx;
+            const dy = y-cy;
+            const dist = Math.sqrt(dx*dx+dy*dy);
+
+            if(dist<rad){
+                const p = (rad-dist)/rad;
+                const theta = p*p*angle;
+                const s = Math.sin(theta);
+                const c = Math.cos(theta);
+                const nx = Math.floor(cx + dx*c - dy*s);
+                const ny = Math.floor(cy + dx*s + dy*c);
+
+                if(nx>=0 && nx<w && ny>=0 && ny<h){
+                    const t = (y*w+x)*4;
+                    const si = (ny*w+nx)*4;
+
+                    data[t]=copy[si];
+                    data[t+1]=copy[si+1];
+                    data[t+2]=copy[si+2];
+                    data[t+3]=copy[si+3];
+                }
+            }
+        }
     }
-  }
-  buildStarField();
+    targetCtx.putImageData(imgData, 0, 0);
+}
 
-  // Swirl mask (subtle spiral lines to suggest motion) - precompute a small texture and rotate when drawing
-  const swirlCanvas = createOffscreen(W, H);
-  const swirlCtx = swirlCanvas.getContext('2d');
-  function buildSwirl() {
-    swirlCtx.clearRect(0,0,W,H);
-    swirlCtx.translate(W/2, H/2);
-    for (let i=0;i<6;i++) {
-      swirlCtx.save();
-      swirlCtx.rotate(i * Math.PI / 3);
-      for (let t=0;t<1;t+=0.01) {
-        const r = t * Math.min(W,H) * 0.6;
-        const angle = t * 8 * Math.PI;
-        const x = Math.cos(angle) * r;
-        const y = Math.sin(angle) * r * 0.45;
-        swirlCtx.fillStyle = `rgba(120,160,255,${0.02 + 0.02*Math.sin(t*30)})`;
-        swirlCtx.beginPath();
-        swirlCtx.ellipse(x, y, 2 + t*6, 0.6 + t*2, 0, 0, TWO_PI);
-        swirlCtx.fill();
-      }
-      swirlCtx.restore();
-    }
-    swirlCtx.setTransform(1,0,0,1,0,0);
-  }
-  buildSwirl();
 
-  // ====== 太陽（火球）與電子雲設定 ======
-  const sun = { x: W/2, y: H*0.68, radius: 90 };
-  const sunOrbitRadius = H * 0.22;
-  const sunOrbitSpeed = 0.00045;
+/* =========================================================
+    BACKGROUND
+========================================================= */
 
-  // 電子雲：少量軌道線 + 多個小光點（但光點數量控制在效能範圍）
-  const ORBIT_RINGS = 5;
-  const ELECTRON_COUNT = 80; // 控制效能
-  const electrons = [];
-  for (let i=0;i<ELECTRON_COUNT;i++) {
-    electrons.push({
-      orbit: Math.floor(Math.random()*ORBIT_RINGS),
-      baseR: 40 + Math.random()*160,
-      speed: 0.001 + Math.random()*0.006,
-      phase: Math.random()*TWO_PI,
-      size: 1 + Math.random()*3,
-      color: Math.random() < 0.6 ? 'rgba(170,220,255,0.95)' : 'rgba(200,255,220,0.95)',
-      tilt: (Math.random()-0.5)*0.9
-    });
-  }
+const bgCanvas = document.createElement("canvas");
+const bgCtx = bgCanvas.getContext("2d");
 
-  // 少量近景 spark（前景動態點）以增加層次
-  const foregroundSparks = [];
-  for (let i=0;i<40;i++) {
-    foregroundSparks.push({
-      x: Math.random()*W,
-      y: Math.random()*H,
-      speed: 0.00005 + Math.random()*0.0002,
-      size: 1 + Math.random()*3,
-      phase: Math.random()*TWO_PI
-    });
-  }
+bgCanvas.width = W;
+bgCanvas.height = H;
 
-  // ====== 音效（輕柔科幻 pad） ======
-  let audioCtx = null, audioDestination = null, activeOsc = [];
-  function setupAudio() {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    audioDestination = audioCtx.createMediaStreamDestination();
+function buildBackground(){
+    bgCtx.fillStyle = "#010208";
+    bgCtx.fillRect(0,0,W,H);
 
-    const master = audioCtx.createGain();
-    master.gain.value = 0.08;
-    master.connect(audioDestination);
+    const galaxy = spawnGalaxy(7.2);
+    bgCtx.globalCompositeOperation = "screen";
 
-    const now = audioCtx.currentTime;
-    const end = now + DURATION_MS/1000 + 1;
+    /*
+        Main galaxy
+    */
+    bgCtx.save();
+    bgCtx.translate(W*0.5, H*0.42);
+    bgCtx.rotate(0.18);
+    bgCtx.scale(3.4,1.6);
+    bgCtx.drawImage(galaxy, -450, -450);
+    bgCtx.restore();
 
-    const configs = [
-      { type:'sine', freq: 110 },
-      { type:'triangle', freq: 220 },
-      { type:'sine', freq: 330 }
+    /*
+        Small galaxies
+    */
+    const positions = [
+        { x:170, y:240, s:0.42, r:0.8 },
+        { x:860, y:1500, s:0.58, r:-0.5 },
+        { x:920, y:360, s:0.32, r:1.1 },
+        { x:120, y:1650, s:0.24, r:-1.2 }
     ];
-    activeOsc = configs.map(cfg => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = cfg.type;
-      osc.frequency.setValueAtTime(cfg.freq, now);
 
-      // LFO for vibrato
-      const lfo = audioCtx.createOscillator();
-      const lfoGain = audioCtx.createGain();
-      lfo.frequency.value = 0.02 + Math.random()*0.04;
-      lfoGain.gain.value = 20 + Math.random()*40;
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
-
-      // filter for warmth
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1200;
-
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.6, now + 4);
-      gain.gain.linearRampToValueAtTime(0.35, end - 4);
-      gain.gain.linearRampToValueAtTime(0, end);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(master);
-
-      osc.start(now);
-      lfo.start(now);
-      osc.stop(end);
-      lfo.stop(end);
-
-      return { osc, lfo, gain, filter };
+    positions.forEach(p=>{
+        bgCtx.save();
+        bgCtx.translate(p.x, p.y);
+        bgCtx.rotate(p.r);
+        bgCtx.scale(p.s*1.7, p.s*0.8);
+        bgCtx.globalAlpha = 0.45;
+        bgCtx.drawImage(galaxy, -450, -450);
+        bgCtx.restore();
     });
 
-    // gentle filtered noise burst occasionally (not continuous)
-    const noiseGain = audioCtx.createGain();
-    noiseGain.gain.value = 0.0;
-    noiseGain.connect(master);
-    // schedule small rises
-    for (let t=2; t < DURATION_MS/1000; t += 8 + Math.random()*6) {
-      noiseGain.gain.setValueAtTime(0, now + t - 0.01);
-      noiseGain.gain.linearRampToValueAtTime(0.06, now + t + 0.6);
-      noiseGain.gain.linearRampToValueAtTime(0.0, now + t + 2.0);
+    /*
+        Global stars
+    */
+    for(let i=0;i<7000;i++){
+        const x = Math.random()*W;
+        const y = Math.random()*H;
+        const s = Math.random()*2;
+        const a = Math.random();
+        const starColor = REAL_STAR_COLORS[Math.floor(Math.random()*REAL_STAR_COLORS.length)];
+
+        bgCtx.globalAlpha = a;
+        bgCtx.fillStyle = starColor;
+        bgCtx.beginPath();
+        bgCtx.arc(x, y, s, 0, Math.PI*2);
+        bgCtx.fill();
     }
-    // create noise source via buffer
-    const bufferSize = audioCtx.sampleRate * 2;
-    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1)*0.5;
-    const noiseSrc = audioCtx.createBufferSource();
-    noiseSrc.buffer = buffer;
-    const noiseFilter = audioCtx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 600;
-    noiseSrc.loop = true;
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseSrc.start(now);
-    noiseSrc.stop(end);
+    bgCtx.globalAlpha = 1;
+}
 
-    return audioDestination;
-  }
+buildBackground();
 
-  function stopAudio() {
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    activeOsc.forEach(o => {
-      try {
-        o.gain.gain.cancelScheduledValues(now);
-        o.gain.gain.linearRampToValueAtTime(0, now + 0.5);
-        o.osc.stop(now + 0.6);
-        o.lfo.stop(now + 0.6);
-      } catch(e){}
+
+/* =========================================================
+    SYSTEMS
+========================================================= */
+
+// 更加鮮明、不重複的行星色彩
+const PLANET_COLORS = [
+    "#ff595e", // 紅
+    "#ffca3a", // 黃
+    "#8ac926", // 綠
+    "#1982c4", // 藍
+    "#6a4c93", // 紫
+    "#f15bb5", // 粉
+    "#00f5d4", // 綠寶石
+    "#fca311"  // 橘
+];
+
+function createPlanets(count, baseOrbit){
+    const arr = [];
+    for(let i=0;i<count;i++){
+        arr.push({
+            orbit: baseOrbit + i*24,
+            angle: Math.random() * Math.PI*2,
+            speed: 0.01 + Math.random()*0.006,
+            size: 1 + Math.random()*1.6,
+            tilt: Math.random() * Math.PI,
+            squash: 0.45 + Math.random()*0.35,
+            color: PLANET_COLORS[Math.floor(Math.random()*PLANET_COLORS.length)]
+        });
+    }
+    return arr;
+}
+
+// 星系軌道基本速度：60秒(1800幀)轉3圈 => (2 * PI * 3) / 1800
+const BASE_ORBIT_SPEED = (Math.PI * 2 * 3) / TOTAL_FRAMES; 
+
+const singleSystem = {
+    orbitRX: 260,
+    orbitRY: 150,
+    speed: BASE_ORBIT_SPEED, // 影片內轉3圈
+    starSize: 2.8,
+    planets: createPlanets(3,60)
+};
+
+const tripleSystem = {
+    orbitRX: 440,
+    orbitRY: 260,
+    speed: BASE_ORBIT_SPEED * 2, // 速度快一倍
+    starSize: 2.2,
+    planets: createPlanets(4,72)
+};
+
+
+/* =========================================================
+    COMETS
+========================================================= */
+
+const COMET_COLORS = [
+    "#8be9ff",
+    "#ffb3ec",
+    "#fff2a8",
+    "#caa8ff",
+    "#9fffcf"
+];
+
+const comets = [];
+const cometCount = 6 + Math.floor(Math.random()*4);
+
+for(let i=0;i<cometCount;i++){
+    const startFrame = Math.floor((TOTAL_FRAMES/cometCount)*i + Math.random()*120);
+    const side = Math.random() > 0.5;
+
+    comets.push({
+        startFrame,
+        duration: 100 + Math.random()*60,
+        color: COMET_COLORS[Math.floor(Math.random()*COMET_COLORS.length)],
+        x: side ? -200 : W+200,
+        y: Math.random()*H*0.8,
+        vx: side ? 10 + Math.random()*5 : -10 - Math.random()*5,
+        vy: -2 + Math.random()*4,
+        size: 2 + Math.random()*2
     });
-    activeOsc = [];
-  }
+}
 
-  // ====== MediaRecorder ======
-  let mediaRecorder = null;
-  let recordedChunks = [];
-  const startBtn = document.getElementById('startBtn');
-  const downloadLink = document.getElementById('downloadLink');
 
-  function setupRecorder() {
-    const canvasStream = canvas.captureStream(FPS);
-    const audioDest = setupAudio();
-    const mixed = new MediaStream();
-    canvasStream.getVideoTracks().forEach(t => mixed.addTrack(t));
-    audioDest.stream.getAudioTracks().forEach(t => mixed.addTrack(t));
+/* =========================================================
+    DRAW STAR
+========================================================= */
 
-    const options = { mimeType: 'video/webm;codecs=vp9,opus' };
-    mediaRecorder = new MediaRecorder(mixed, options);
-    recordedChunks = [];
-    mediaRecorder.ondataavailable = e => {
-      if (e.data && e.data.size) recordedChunks.push(e.data);
-    };
-    mediaRecorder.onstop = () => {
-      stopAudio();
-      const blob = new Blob(recordedChunks, { type: 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      downloadLink.href = url;
-      downloadLink.style.display = 'inline-block';
-      downloadLink.textContent = '下載影片（WebM）';
-    };
-  }
+function drawStar(x, y, size, color1="#fff", color2="#ffaa66"){
+    const g = ctx.createRadialGradient(x, y, 0, x, y, size * 10);
+    g.addColorStop(0,color1);
+    g.addColorStop(0.3,color2);
+    g.addColorStop(1,"rgba(0,0,0,0)");
 
-  // ====== 繪製函數（輕量、動漫風） ======
-  let lastFrameTime = 0;
-  let startTime = null;
-  let rafId = null;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, size * 10, 0, Math.PI*2);
+    ctx.fill();
 
-  function updateSunPos(elapsed) {
-    const angle = elapsed * sunOrbitSpeed;
-    sun.x = W/2 + Math.cos(angle) * sunOrbitRadius;
-    sun.y = H*0.35 + Math.sin(angle) * sunOrbitRadius * 0.9 + H*0.25;
-  }
+    // 將內部核心顏色改為與光環漸變匹配（不強迫用純白）
+    ctx.fillStyle = color1;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI*2);
+    ctx.fill();
+}
 
-  function drawFrame(timestamp) {
-    if (!startTime) startTime = timestamp;
-    const elapsed = timestamp - startTime;
 
-    // 節流到 30fps
-    if (!lastFrameTime) lastFrameTime = timestamp;
-    const delta = timestamp - lastFrameTime;
-    if (delta < FRAME_INTERVAL) {
-      rafId = requestAnimationFrame(drawFrame);
-      return;
+/* =========================================================
+    DRAW COMETS
+========================================================= */
+
+function drawComets(frame){
+    for(const c of comets){
+        const local = frame - c.startFrame;
+        if(local < 0 || local > c.duration) continue;
+
+        const x = c.x + c.vx*local;
+        const y = c.y + c.vy*local;
+
+        /*
+            Tail
+        */
+        const tail = ctx.createLinearGradient(x, y, x - c.vx*10, y - c.vy*10);
+        tail.addColorStop(0, c.color);
+        tail.addColorStop(1, "rgba(0,0,0,0)");
+
+        ctx.strokeStyle = tail;
+        ctx.lineWidth = c.size * 2;
+        ctx.beginPath();
+        ctx.moveTo(x - c.vx*10, y - c.vy*10);
+        ctx.lineTo(x,y);
+        ctx.stroke();
+
+        /*
+            Head
+        */
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(x, y, c.size, 0, Math.PI*2);
+        ctx.fill();
     }
-    lastFrameTime = timestamp;
+}
 
-    // 背景：nebula + star field + swirl (rotating slightly)
+
+/* =========================================================
+    DRAW SYSTEM
+========================================================= */
+
+function drawSystem(system, t, offset, triple=false){
+    const a = t * system.speed + offset;
+
+    const centerX = CX + Math.cos(a) * system.orbitRX;
+    const centerY = CY + Math.sin(a) * system.orbitRY;
+
+    /*
+        Main orbit
+    */
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.ellipse(CX, CY, system.orbitRX, system.orbitRY, 0, 0, Math.PI*2);
+    ctx.stroke();
+
+    /*
+        BACK HALF
+        hidden by stars
+    */
+    for(const p of system.planets){
+        const pa = t*p.speed + p.angle;
+        const rotation = p.tilt;
+
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(180,220,255,0.12)";
+        ctx.lineWidth = 1;
+        ctx.ellipse(centerX, centerY, p.orbit, p.orbit*p.squash, rotation, Math.PI*0.1, Math.PI*0.9);
+        ctx.stroke();
+    }
+
+    /*
+        Stars
+    */
+    if(triple){
+        // 三體星系不使用白色，改用鮮明的黃、藍、粉紫
+        const colors = [
+            ["#ffee88","rgba(255,180,80,0.4)"],
+            ["#88ccff","rgba(80,160,255,0.4)"],
+            ["#ffaaff","rgba(255,80,180,0.35)"]
+        ];
+
+        for(let i=0;i<3;i++){
+            const aa = t*0.006 + i*2.094;
+            const sx = centerX + Math.cos(aa)*10;
+            const sy = centerY + Math.sin(aa)*7;
+
+            drawStar(sx, sy, system.starSize, colors[i][0], colors[i][1]);
+        }
+    }else{
+        // 單星系不使用白色，改用金黃色核心與橘色光環
+        drawStar(centerX, centerY, system.starSize, "#ffcc55", "#ff6600");
+    }
+
+    /*
+        FRONT HALF
+    */
+    for(const p of system.planets){
+        const pa = t*p.speed + p.angle;
+        const rotation = p.tilt;
+
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(180,220,255,0.28)";
+        ctx.lineWidth = 1.2;
+        ctx.ellipse(centerX, centerY, p.orbit, p.orbit*p.squash, rotation, Math.PI*1.1, Math.PI*1.9);
+        ctx.stroke();
+
+        const ox = Math.cos(pa) * p.orbit;
+        const oy = Math.sin(pa) * p.orbit * p.squash;
+
+        const px = centerX + ox*Math.cos(rotation) - oy*Math.sin(rotation);
+        const py = centerY + ox*Math.sin(rotation) + oy*Math.cos(rotation);
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, p.size, 0, Math.PI*2);
+        ctx.fill();
+    }
+}
+
+
+/* =========================================================
+    RENDER
+========================================================= */
+
+function renderFrame(frame){
     ctx.clearRect(0,0,W,H);
-    // base nebula
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(nebulaCanvas, 0, 0);
+    ctx.drawImage(bgCanvas, 0, 0);
 
-    // rotating swirl overlay (subtle)
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.translate(W/2, H/2);
-    ctx.rotate(elapsed * 0.00006);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(swirlCanvas, -W/2, -H/2);
-    ctx.restore();
+    ctx.globalCompositeOperation = "lighter";
 
-    // star field (baked) with slight parallax movement
-    const starOffsetX = Math.sin(elapsed * 0.00003) * 20;
-    const starOffsetY = Math.cos(elapsed * 0.00002) * 12;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.95;
-    ctx.drawImage(starCanvas, starOffsetX, starOffsetY);
-    ctx.globalAlpha = 1.0;
+    drawSystem(singleSystem, frame, 0, false);
+    drawSystem(tripleSystem, frame, Math.PI*0.9, true);
 
-    // subtle vignette
-    const vignette = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.2, W/2, H/2, Math.max(W,H));
-    vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0,0,W,H);
+    drawComets(frame);
 
-    // 更新太陽位置
-    updateSunPos(elapsed);
+    ctx.globalCompositeOperation = "source-over";
+}
 
-    // 太陽火球（光暈 + core）
-    // glow
-    const glowR = sun.radius * (2.6 + 0.2*Math.sin(elapsed*0.002));
-    const glow = ctx.createRadialGradient(sun.x, sun.y, sun.radius*0.2, sun.x, sun.y, glowR);
-    glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-    glow.addColorStop(0.2, 'rgba(180,220,255,0.9)');
-    glow.addColorStop(0.5, 'rgba(80,160,255,0.45)');
-    glow.addColorStop(1, 'rgba(0,40,80,0)');
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(sun.x, sun.y, glowR, 0, TWO_PI);
-    ctx.fill();
 
-    // core
-    const core = ctx.createRadialGradient(sun.x - sun.radius*0.15, sun.y - sun.radius*0.15, 1, sun.x, sun.y, sun.radius);
-    core.addColorStop(0, '#e8f8ff');
-    core.addColorStop(0.4, '#9fe0ff');
-    core.addColorStop(1, '#2fb0ff');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(sun.x, sun.y, sun.radius, 0, TWO_PI);
-    ctx.fill();
+/* =========================================================
+    PREVIEW
+========================================================= */
 
-    // small animated filaments on fireball (lightweight)
-    ctx.strokeStyle = 'rgba(200,240,255,0.12)';
-    ctx.lineWidth = 1.2;
-    for (let i=0;i<18;i++) {
-      const a = (i/18)*TWO_PI + elapsed*0.0005;
-      const r1 = sun.radius * (0.9 + 0.06*Math.sin(elapsed*0.003 + i));
-      const r2 = sun.radius * (1.05 + 0.18*Math.sin(elapsed*0.004 + i*0.7));
-      ctx.beginPath();
-      ctx.moveTo(sun.x + Math.cos(a)*r1, sun.y + Math.sin(a)*r1);
-      ctx.lineTo(sun.x + Math.cos(a)*r2, sun.y + Math.sin(a)*r2);
-      ctx.stroke();
-    }
+let previewFrame = 0;
+function previewLoop(){
+    renderFrame(previewFrame);
+    previewFrame++;
+    requestAnimationFrame(previewLoop);
+}
 
-    // 原子軌道風格的軌道線（幾條）
-    ctx.save();
-    ctx.translate(sun.x, sun.y);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.strokeStyle = 'rgba(200,230,255,0.12)';
-    ctx.lineWidth = 1.4;
-    for (let i=0;i<ORBIT_RINGS;i++) {
-      ctx.save();
-      const tilt = -Math.PI/6 + (i/ORBIT_RINGS)*(Math.PI/3);
-      ctx.rotate(tilt + Math.sin(elapsed*0.0002 + i)*0.02);
-      const r = 40 + i*36;
-      ctx.beginPath();
-      ctx.ellipse(0,0,r, r*0.42, 0, 0, TWO_PI);
-      ctx.stroke();
-      ctx.restore();
-    }
+document.getElementById("previewBtn").onclick = ()=>{
+    previewFrame = 0;
+    previewLoop();
+};
 
-    // 電子光點（小光暈 + 核心）
-    for (let i=0;i<electrons.length;i++) {
-      const e = electrons[i];
-      const angle = elapsed * e.speed + e.phase;
-      const r = e.baseR;
-      const x = Math.cos(angle) * r;
-      const y = Math.sin(angle) * r * (0.38 + 0.4 * Math.sin(e.tilt || 0));
-      // glow
-      const g = ctx.createRadialGradient(sun.x + x, sun.y + y, 0, sun.x + x, sun.y + y, e.size*4);
-      g.addColorStop(0, e.color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(sun.x + x, sun.y + y, e.size*4, 0, TWO_PI);
-      ctx.fill();
-      // core
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(sun.x + x, sun.y + y, e.size, 0, TWO_PI);
-      ctx.fill();
-    }
-    ctx.restore();
 
-    // 少量前景 sparkles（增加動感）
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i=0;i<foregroundSparks.length;i++) {
-      const s = foregroundSparks[i];
-      const t = elapsed * s.speed + s.phase;
-      const x = (s.x + Math.sin(t*0.7)*120) % (W + 200) - 100;
-      const y = (s.y + Math.cos(t*0.9)*80) % H;
-      const r = s.size * (0.6 + 0.6*Math.abs(Math.sin(t*1.3)));
-      ctx.fillStyle = `rgba(200,230,255,${0.15 + 0.6*Math.abs(Math.sin(t*1.1))})`;
-      ctx.beginPath();
-      ctx.arc(x,y,r,0,TWO_PI);
-      ctx.fill();
-    }
+/* =========================================================
+    EXPORT
+========================================================= */
 
-    // subtle vignette edge again to keep focus center
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = vignetteGradient();
-    ctx.fillRect(0,0,W,H);
+document.getElementById("exportBtn").onclick = async ()=>{
+    progressWrap.style.display = "block";
+    progressText.style.display = "block";
+    progressBar.style.width = "0%";
 
-    // 結束條件
-    if (elapsed < DURATION_MS) {
-      rafId = requestAnimationFrame(drawFrame);
-    } else {
-      // stop recorder externally
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        mediaRecorder.stop();
-      }
-    }
-  }
+    const stream = canvas.captureStream(FPS);
+    const recorder = new MediaRecorder(stream, { mimeType:"video/webm;codecs=vp9" });
+    const chunks = [];
 
-  // helper vignette gradient (reused)
-  function vignetteGradient() {
-    const g = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.2, W/2, H/2, Math.max(W,H));
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.35)');
-    return g;
-  }
-
-  // ====== 控制按鈕流程 ======
-  startBtn.addEventListener('click', async () => {
-    downloadLink.style.display = 'none';
-    startBtn.disabled = true;
-    startBtn.textContent = '錄製中…（60 秒）';
-
-    // resume audio context on user gesture
-    if (!audioCtx) {
-      setupAudio();
-      try { await audioCtx.resume(); } catch(e){}
-    }
-
-    setupRecorder();
-    try { await audioCtx.resume(); } catch(e){}
-
-    // reset timers
-    lastFrameTime = 0;
-    startTime = null;
-    if (rafId) cancelAnimationFrame(rafId);
-
-    mediaRecorder.start();
-    rafId = requestAnimationFrame(drawFrame);
-
-    // safety stop
-    setTimeout(() => {
-      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
-    }, DURATION_MS + 3000);
-
-    // re-enable button after recording finishes (onstop handler will show link)
-    mediaRecorder.onstop = () => {
-      stopAudio();
-      const blob = new Blob(recordedChunks, { type: 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      downloadLink.href = url;
-      downloadLink.style.display = 'inline-block';
-      downloadLink.textContent = '下載影片（WebM）';
-      startBtn.disabled = false;
-      startBtn.textContent = '開始錄製 60 秒（1080×1920, 30fps）';
+    recorder.ondataavailable = e=>{
+        if(e.data.size>0){
+            chunks.push(e.data);
+        }
     };
-  });
 
-  // 初次在畫面上就畫一幀作為預覽
-  requestAnimationFrame((t)=>{ lastFrameTime = 0; startTime = t; drawFrame(t); });
+    recorder.onstop = ()=>{
+        progressWrap.style.display = "none";
+        progressText.style.display = "none";
 
-  </script>
+        const blob = new Blob(chunks, { type:"video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "anime_galaxy_orbit.webm";
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    recorder.start();
+
+    for(let frame=0; frame<TOTAL_FRAMES; frame++){
+        renderFrame(frame);
+
+        const progress = (frame/TOTAL_FRAMES)*100;
+        progressBar.style.width = progress + "%";
+        progressText.textContent = `Rendering ${Math.floor(progress)}%`;
+
+        await new Promise(r=> setTimeout(r, 1000/FPS));
+    }
+
+    progressBar.style.width = "100%";
+    progressText.textContent = "Finalizing video...";
+    recorder.stop();
+};
+
+previewLoop();
+
+</script>
 </body>
 </html>
 

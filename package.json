@@ -1,0 +1,11 @@
+{
+  "name": "solar-galaxy",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "srv": "node src/server/index.js"
+  },
+  "dependencies": {
+    "canvas": "file:canvas-3.2.3.tgz"
+  }
+}

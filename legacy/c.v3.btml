@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>Multi-Scale Galaxy Cluster</title>
+    <style>
+        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        canvas { max-height: 95vh; aspect-ratio: 9 / 16; background: #000; }
+    </style>
+</head>
+<body>
+    <canvas id="galaxyCanvas"></canvas>
+
+<script>
+/**
+ * 高清星雲生成器 V3 - 封裝與多尺度分佈
+ * 邏輯：
+ * 1. spawnGalaxy(): 負責在一個獨立的臨時 Canvas 上生成單個螺旋銀河。
+ * 2. applySwirl(): 對該臨時 Canvas 執行扭曲。
+ * 3. 主循環：在主畫布上以不同 Scale 和位置「貼上」這些生成好的銀河。
+ */
+
+const canvas = document.getElementById('galaxyCanvas');
+const ctx = canvas.getContext('2d');
+const W = 1080;
+const H = 1920;
+canvas.width = W;
+canvas.height = H;
+
+// 創建一個離屏畫布 (Offscreen Canvas) 用於封裝單個銀河的生成
+const offCanvas = document.createElement('canvas');
+const offCtx = offCanvas.getContext('2d');
+offCanvas.width = 800; // 單個銀河的原始解析度
+offCanvas.height = 800;
+
+/**
+ * 封裝方法：生成並扭曲一個單獨的銀河
+ */
+function spawnGalaxy(swirlStrength = 2.5) {
+    const w = offCanvas.width;
+    const h = offCanvas.height;
+    
+    // 清除離屏畫布
+    offCtx.clearRect(0, 0, w, h);
+    offCtx.globalCompositeOperation = 'screen';
+
+    // 1. 繪製多邊形組
+    const colors = [
+        'rgba(0, 50, 200, 0.05)',   // 深藍
+        'rgba(0, 200, 255, 0.06)',  // 青色
+        'rgba(200, 0, 255, 0.04)',  // 紫色
+        'rgba(255, 100, 0, 0.05)',  // 橙紅
+        'rgba(255, 220, 50, 0.08)'  // 核心金黃
+    ];
+
+    colors.forEach((color, i) => {
+        let range = w * (0.8 - i * 0.1);
+        for (let j = 0; j < 100; j++) {
+            drawPolygon(offCtx, w/2, h/2, range, color);
+        }
+    });
+
+    // 2. 執行扭曲濾鏡
+    applySwirl(offCtx, w, h, swirlStrength);
+    
+    // 3. 補強中心點發光
+    const g = offCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, 100);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    offCtx.fillStyle = g;
+    offCtx.fillRect(0,0,w,h);
+
+    return offCanvas;
+}
+
+function drawPolygon(targetCtx, x, y, range, color) {
+    targetCtx.fillStyle = color;
+    targetCtx.beginPath();
+    let px = x + (Math.random() - 0.5) * range;
+    let py = y + (Math.random() - 0.5) * range;
+    let size = 10 + Math.random() * range * 0.3;
+    let v = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < v; i++) {
+        let a = (i / v) * Math.PI * 2;
+        let vx = px + Math.cos(a) * size * Math.random();
+        let vy = py + Math.sin(a) * size * Math.random();
+        i === 0 ? targetCtx.moveTo(vx, vy) : targetCtx.lineTo(vx, vy);
+    }
+    targetCtx.fill();
+}
+
+function applySwirl(targetCtx, w, h, angle) {
+    const imgData = targetCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const copy = new Uint8ClampedArray(data);
+    const cx = w/2, cy = h/2, rad = w/2;
+
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            let dx = x - cx, dy = y - cy;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < rad) {
+                let p = (rad - dist) / rad;
+                let theta = p * p * angle;
+                let s = Math.sin(theta), c = Math.cos(theta);
+                let nx = Math.floor(cx + dx * c - dy * s);
+                let ny = Math.floor(cy + dx * s + dy * c);
+                if (nx>=0 && nx<w && ny>=0 && ny<h) {
+                    let t = (y*w + x)*4, sIdx = (ny*w + nx)*4;
+                    data[t]=copy[sIdx]; data[t+1]=copy[sIdx+1]; data[t+2]=copy[sIdx+2]; data[t+3]=copy[sIdx+3];
+                }
+            }
+        }
+    }
+    targetCtx.putImageData(imgData, 0, 0);
+}
+
+// --- 主繪製邏輯 ---
+function renderMain() {
+    // 1. 背景
+    ctx.fillStyle = '#010208';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 生成一個標準銀河範本
+    const galaxySprite = spawnGalaxy(3.0);
+
+    ctx.globalCompositeOperation = 'screen';
+
+    // 3. 繪製主視圖銀河 (Scale 大)
+    ctx.save();
+    ctx.translate(W/2, H*0.4);
+    ctx.scale(2.5, 2.5); // 放大
+    ctx.rotate(0.2);
+    ctx.drawImage(galaxySprite, -400, -400);
+    ctx.restore();
+
+    // 4. 在角落繪製遠景銀河 (Scale 小)
+    const positions = [
+        {x: 200, y: 200, s: 0.4, r: 1.2},
+        {x: 800, y: 1500, s: 0.6, r: -0.5},
+        {x: 900, y: 300, s: 0.3, r: 0.8},
+        {x: 150, y: 1600, s: 0.2, r: 2.1}
+    ];
+
+    positions.forEach(pos => {
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.scale(pos.s, pos.s);
+        ctx.rotate(pos.r);
+        ctx.globalAlpha = 0.6; // 遠景淡化
+        ctx.drawImage(galaxySprite, -400, -400);
+        ctx.restore();
+    });
+
+    // 5. 補上環境星點
+    ctx.globalAlpha = 1;
+    for(let i=0; i<1000; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.random()})`;
+        ctx.beginPath();
+        ctx.arc(Math.random()*W, Math.random()*H, Math.random()*1.5, 0, 7);
+        ctx.fill();
+    }
+    
+    // 6. 人影
+    ctx.globalCompositeOperation = 'source-over';
+    drawWatcher(W*0.75, H*0.85);
+}
+
+function drawWatcher(bx, by) {
+    ctx.fillStyle = '#010205';
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx-100, by-50, bx-150, by+400);
+    ctx.lineTo(bx+400, by+400);
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(bx-20, by-80, 15, 0, 7); ctx.fill();
+}
+
+renderMain();
+</script>
+</body>
+</html>
+

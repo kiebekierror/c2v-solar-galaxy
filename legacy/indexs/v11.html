@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Anime Galaxy Orbit</title>
+
+<style>
+html,body{
+    margin:0;
+    overflow:hidden;
+    background:black;
+}
+
+canvas{
+    width:100vw;
+    height:100vh;
+    display:block;
+}
+
+#ui{
+    position:fixed;
+    top:10px;
+    left:10px;
+    z-index:10;
+    display:flex;
+    gap:10px;
+}
+
+button{
+    padding:10px 14px;
+    border:none;
+    border-radius:10px;
+    background:#111827;
+    color:white;
+    cursor:pointer;
+    font-size:14px;
+}
+
+button:hover{
+    background:#1f2937;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <button id="previewBtn">Preview</button>
+    <button id="exportBtn">Export WebM</button>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+/*
+    Anime Galaxy Orbit
+    ----------------------------------------
+    Updated version:
+    - Galaxy image background
+    - Atomic-style orbits
+    - Smaller star systems
+    - Wider orbit distance
+    - 1080x1920
+    - 30fps
+    - 60s export
+*/
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const W = 1080;
+const H = 1920;
+
+canvas.width = W;
+canvas.height = H;
+
+const CX = W * 0.5;
+const CY = H * 0.5;
+
+const FPS = 30;
+const DURATION = 60;
+const TOTAL_FRAMES = FPS * DURATION;
+
+
+
+
+
+/* =========================================================
+    GALAXY IMAGE
+========================================================= */
+
+const bg = new Image();
+
+/*
+    Replace with your own galaxy image if needed.
+*/
+bg.src =
+"./bg.jpg"
+//"https://ts1.mm.bing.net/th?id=OIP.aH-BXbE4CaI3QGNiJw94CQHaEL&pid=15.1&o=7&rm=3";
+
+
+
+
+
+/* =========================================================
+    PLANET COLORS
+========================================================= */
+
+const PLANET_COLORS = [
+    "#bde0ff",
+    "#ffd6a5",
+    "#ffc8dd",
+    "#cdb4ff",
+    "#d8f3dc",
+    "#fff1a8"
+];
+
+
+
+
+
+/* =========================================================
+    STAR SYSTEM DATA
+========================================================= */
+
+function createAtomicPlanets(count, radius){
+
+    const arr = [];
+
+    for(let i=0;i<count;i++){
+
+        arr.push({
+
+            orbit:
+                radius + i * 16,
+
+            angle:
+                Math.random() * Math.PI * 2,
+
+            speed:
+                0.004 + i * 0.0008,
+
+            size:
+                2 + Math.random() * 1.5,
+
+            tilt:
+                Math.random() * Math.PI,
+
+            squash:
+                0.35 + Math.random() * 0.55,
+
+            color:
+                PLANET_COLORS[
+                    Math.floor(
+                        Math.random() *
+                        PLANET_COLORS.length
+                    )
+                ]
+        });
+    }
+
+    return arr;
+}
+
+
+
+
+
+const singleSystem = {
+
+    orbitRX: 210,
+    orbitRY: 120,
+
+    galaxySpeed: 0.00045,
+
+    starSize: 3,
+
+    planets:
+        createAtomicPlanets(6,55)
+};
+
+const tripleSystem = {
+
+    orbitRX: 380,
+    orbitRY: 220,
+
+    galaxySpeed: -0.00028,
+
+    starSize: 2.2,
+
+    planets:
+        createAtomicPlanets(10,70)
+};
+
+
+
+
+
+/* =========================================================
+    DRAW STAR
+========================================================= */
+
+function drawStar(x,y,size){
+
+    const g =
+        ctx.createRadialGradient(
+            x,y,0,
+            x,y,size * 10
+        );
+
+    g.addColorStop(0,"rgba(255,255,255,1)");
+    g.addColorStop(0.25,"rgba(255,220,150,0.9)");
+    g.addColorStop(0.5,"rgba(255,170,80,0.25)");
+    g.addColorStop(1,"rgba(0,0,0,0)");
+
+    ctx.fillStyle = g;
+
+    ctx.beginPath();
+    ctx.arc(
+        x,
+        y,
+        size * 10,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    ctx.fillStyle = "#fff";
+
+    ctx.beginPath();
+    ctx.arc(
+        x,
+        y,
+        size,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+}
+
+
+
+
+
+/* =========================================================
+    DRAW ATOMIC SYSTEM
+========================================================= */
+
+function drawAtomicSystem(
+    system,
+    t,
+    offset,
+    triple=false
+){
+
+    /*
+        Galaxy orbit
+    */
+    const a =
+        t * system.galaxySpeed + offset;
+
+    const centerX =
+        CX +
+        Math.cos(a) * system.orbitRX;
+
+    const centerY =
+        CY +
+        Math.sin(a) * system.orbitRY;
+
+    /*
+        Galaxy orbit trail
+    */
+    ctx.beginPath();
+
+    ctx.strokeStyle =
+        "rgba(255,255,255,0.08)";
+
+    ctx.lineWidth = 1;
+
+    ctx.ellipse(
+        CX,
+        CY,
+        system.orbitRX,
+        system.orbitRY,
+        0,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.stroke();
+
+
+
+
+
+    /*
+        Triple star
+    */
+    if(triple){
+
+        for(let i=0;i<3;i++){
+
+            const aa =
+                t * 0.002 +
+                i * 2.094;
+
+            const sx =
+                centerX +
+                Math.cos(aa) * 10;
+
+            const sy =
+                centerY +
+                Math.sin(aa) * 6;
+
+            drawStar(
+                sx,
+                sy,
+                system.starSize
+            );
+        }
+
+    }else{
+
+        drawStar(
+            centerX,
+            centerY,
+            system.starSize
+        );
+    }
+
+
+
+
+
+    /*
+        Atomic orbits
+    */
+    for(let i=0;i<system.planets.length;i++){
+
+        const p = system.planets[i];
+
+        const pa =
+            t * p.speed + p.angle;
+
+        /*
+            Rotated ellipse orbit
+        */
+        const orbitRotation =
+            p.tilt + t * 0.00008;
+
+        ctx.beginPath();
+
+        ctx.strokeStyle =
+            "rgba(180,220,255,0.24)";
+
+        ctx.lineWidth = 1.4;
+
+        ctx.ellipse(
+            centerX,
+            centerY,
+            p.orbit,
+            p.orbit * p.squash,
+            orbitRotation,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+
+
+
+
+
+        /*
+            Planet position
+        */
+        const ox =
+            Math.cos(pa) * p.orbit;
+
+        const oy =
+            Math.sin(pa) *
+            p.orbit *
+            p.squash;
+
+        const px =
+            centerX +
+            ox * Math.cos(orbitRotation) -
+            oy * Math.sin(orbitRotation);
+
+        const py =
+            centerY +
+            ox * Math.sin(orbitRotation) +
+            oy * Math.cos(orbitRotation);
+
+
+
+
+
+        /*
+            Planet
+        */
+        ctx.fillStyle = p.color;
+
+        ctx.beginPath();
+        ctx.arc(
+            px,
+            py,
+            p.size,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+    }
+}
+
+
+
+
+
+/* =========================================================
+    DRAW BACKGROUND
+========================================================= */
+
+function drawBackground(){
+
+    /*
+        Cover image
+    */
+    const scale =
+        Math.max(
+            W / bg.width,
+            H / bg.height
+        );
+
+    const drawW =
+        bg.width * scale;
+
+    const drawH =
+        bg.height * scale;
+
+    const x =
+        (W - drawW) * 0.5;
+
+    const y =
+        (H - drawH) * 0.5;
+
+    ctx.drawImage(
+        bg,
+        x,
+        y,
+        drawW,
+        drawH
+    );
+
+
+
+
+
+    /*
+        Dark overlay
+    */
+    ctx.fillStyle =
+        "rgba(0,0,0,0.15)";
+
+    ctx.fillRect(0,0,W,H);
+}
+
+
+
+
+
+/* =========================================================
+    FRAME RENDER
+========================================================= */
+
+function renderFrame(frame){
+
+    const t = frame;
+
+    ctx.clearRect(0,0,W,H);
+
+    drawBackground();
+
+    ctx.globalCompositeOperation =
+        "lighter";
+
+    /*
+        Single star system
+    */
+    drawAtomicSystem(
+        singleSystem,
+        t,
+        0,
+        false
+    );
+
+    /*
+        Triple star system
+    */
+    drawAtomicSystem(
+        tripleSystem,
+        t,
+        Math.PI * 0.7,
+        true
+    );
+
+    ctx.globalCompositeOperation =
+        "source-over";
+}
+
+
+
+
+
+/* =========================================================
+    PREVIEW
+========================================================= */
+
+let previewFrame = 0;
+
+function previewLoop(){
+
+    renderFrame(previewFrame);
+
+    previewFrame++;
+
+    requestAnimationFrame(previewLoop);
+}
+
+document
+.getElementById("previewBtn")
+.onclick = () => {
+
+    previewFrame = 0;
+
+    previewLoop();
+};
+
+
+
+
+
+/* =========================================================
+    EXPORT
+========================================================= */
+
+document
+.getElementById("exportBtn")
+.onclick = async () => {
+
+    const stream =
+        canvas.captureStream(FPS);
+
+    const recorder =
+        new MediaRecorder(
+            stream,
+            {
+                mimeType:
+                    "video/webm;codecs=vp9"
+            }
+        );
+
+    const chunks = [];
+
+    recorder.ondataavailable = e => {
+
+        if(e.data.size > 0){
+
+            chunks.push(e.data);
+        }
+    };
+
+    recorder.onstop = () => {
+
+        const blob =
+            new Blob(chunks,{
+                type:"video/webm"
+            });
+
+        const url =
+            URL.createObjectURL(blob);
+
+        const a =
+            document.createElement("a");
+
+        a.href = url;
+
+        a.download =
+            "anime_galaxy.webm";
+
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
+    recorder.start();
+
+    for(
+        let frame=0;
+        frame<TOTAL_FRAMES;
+        frame++
+    ){
+
+        renderFrame(frame);
+
+        await new Promise(r =>
+            setTimeout(
+                r,
+                1000 / FPS
+            )
+        );
+    }
+
+    recorder.stop();
+};
+
+
+
+
+
+bg.onload = () => {
+
+    previewLoop();
+};
+
+</script>
+</body>
+</html>

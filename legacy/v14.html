@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Anime Galaxy Orbit V3</title>
+
+<style>
+html,body{
+    margin:0;
+    background:#000;
+    overflow:hidden;
+}
+
+body{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+canvas{
+    max-height:95vh;
+    aspect-ratio:9/16;
+    background:#000;
+}
+
+#ui{
+    position:fixed;
+    top:12px;
+    left:12px;
+    z-index:20;
+    display:flex;
+    gap:10px;
+}
+
+button{
+    border:none;
+    border-radius:10px;
+    padding:10px 14px;
+    background:#101826;
+    color:#fff;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#1a2740;
+}
+
+#progressWrap{
+    position:fixed;
+    left:12px;
+    bottom:12px;
+    width:320px;
+    height:20px;
+    border-radius:999px;
+    background:rgba(255,255,255,0.12);
+    overflow:hidden;
+    z-index:30;
+    display:none;
+    backdrop-filter:blur(10px);
+}
+
+#progressBar{
+    width:0%;
+    height:100%;
+    background:linear-gradient(
+        90deg,
+        #6ee7ff,
+        #60a5fa,
+        #c084fc
+    );
+}
+
+#progressText{
+    position:fixed;
+    left:12px;
+    bottom:40px;
+    color:white;
+    font-size:14px;
+    font-family:sans-serif;
+    z-index:31;
+    display:none;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <button id="previewBtn">Preview</button>
+    <button id="exportBtn">Export WebM</button>
+</div>
+
+<div id="progressText">Rendering...</div>
+
+<div id="progressWrap">
+    <div id="progressBar"></div>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const W = 1080;
+const H = 1920;
+
+canvas.width = W;
+canvas.height = H;
+
+const CX = W * 0.5;
+const CY = H * 0.5;
+
+const FPS = 30;
+const DURATION = 60;
+const TOTAL_FRAMES = FPS * DURATION;
+
+const progressWrap = document.getElementById("progressWrap");
+const progressBar = document.getElementById("progressBar");
+const progressText = document.getElementById("progressText");
+
+// 隨機小星星的顏色陣列
+const REAL_STAR_COLORS = [
+    "#88aaff", // 偏藍
+    "#aaddff", // 淺藍
+    "#ffffcc", // 偏黃
+    "#ffddaa", // 偏橘
+    "#ffbb99", // 橘紅
+    "#eebbff", // 偏紫
+    "#ffffff"  // 少量白色增加對比
+];
+
+/* =========================================================
+    OFFSCREEN GALAXY
+========================================================= */
+
+const offCanvas = document.createElement("canvas");
+const offCtx = offCanvas.getContext("2d");
+
+offCanvas.width = 900;
+offCanvas.height = 900;
+
+
+/* =========================================================
+    GALAXY GENERATOR
+========================================================= */
+
+function spawnGalaxy(swirlStrength=6.5){
+    const w = offCanvas.width;
+    const h = offCanvas.height;
+
+    offCtx.clearRect(0,0,w,h);
+    offCtx.globalCompositeOperation = "screen";
+
+    const colors = [
+        "rgba(0,70,255,0.06)",
+        "rgba(0,180,255,0.08)",
+        "rgba(140,90,255,0.05)",
+        "rgba(255,120,40,0.04)",
+        "rgba(255,240,120,0.07)"
+    ];
+
+    colors.forEach((color,i)=>{
+        const range = w * (0.92 - i * 0.1);
+        for(let j=0;j<180;j++){
+            drawPolygon(offCtx, w/2, h/2, range, color);
+        }
+    });
+
+    applySwirl(offCtx, w, h, swirlStrength);
+
+    /*
+        Dense stars
+    */
+    for(let i=0;i<15000;i++){
+        const x = Math.random()*w;
+        const y = Math.random()*h;
+        const size = Math.random()*1.5;
+        const alpha = 0.08 + Math.random()*0.9;
+        const starColor = REAL_STAR_COLORS[Math.floor(Math.random()*REAL_STAR_COLORS.length)];
+
+        offCtx.globalAlpha = alpha;
+        offCtx.fillStyle = starColor;
+        offCtx.beginPath();
+        offCtx.arc(x, y, size, 0, Math.PI*2);
+        offCtx.fill();
+    }
+    
+    offCtx.globalAlpha = 1.0;
+
+    /*
+        Soft core
+    */
+    const g = offCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, 180);
+    g.addColorStop(0, "rgba(255,255,220,0.35)");
+    g.addColorStop(0.5, "rgba(255,220,160,0.12)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+
+    offCtx.fillStyle = g;
+    offCtx.fillRect(0,0,w,h);
+
+    return offCanvas;
+}
+
+
+/* =========================================================
+    POLYGON
+========================================================= */
+
+function drawPolygon(targetCtx, x, y, range, color){
+    targetCtx.fillStyle = color;
+    targetCtx.beginPath();
+
+    const px = x + (Math.random()-0.5)*range;
+    const py = y + (Math.random()-0.5)*range;
+    const size = 20 + Math.random() * range * 0.25;
+    const v = 3 + Math.floor(Math.random()*4);
+
+    for(let i=0;i<v;i++){
+        const a = (i/v) * Math.PI * 2;
+        const vx = px + Math.cos(a) * size * Math.random();
+        const vy = py + Math.sin(a) * size * Math.random();
+
+        if(i===0){
+            targetCtx.moveTo(vx,vy);
+        }else{
+            targetCtx.lineTo(vx,vy);
+        }
+    }
+    targetCtx.fill();
+}
+
+
+/* =========================================================
+    SWIRL
+========================================================= */
+
+function applySwirl(targetCtx, w, h, angle){
+    const imgData = targetCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const copy = new Uint8ClampedArray(data);
+
+    const cx = w/2;
+    const cy = h/2;
+    const rad = w/2;
+
+    for(let y=0;y<h;y++){
+        for(let x=0;x<w;x++){
+            const dx = x-cx;
+            const dy = y-cy;
+            const dist = Math.sqrt(dx*dx+dy*dy);
+
+            if(dist<rad){
+                const p = (rad-dist)/rad;
+                const theta = p*p*angle;
+                const s = Math.sin(theta);
+                const c = Math.cos(theta);
+                const nx = Math.floor(cx + dx*c - dy*s);
+                const ny = Math.floor(cy + dx*s + dy*c);
+
+                if(nx>=0 && nx<w && ny>=0 && ny<h){
+                    const t = (y*w+x)*4;
+                    const si = (ny*w+nx)*4;
+
+                    data[t]=copy[si];
+                    data[t+1]=copy[si+1];
+                    data[t+2]=copy[si+2];
+                    data[t+3]=copy[si+3];
+                }
+            }
+        }
+    }
+    targetCtx.putImageData(imgData, 0, 0);
+}
+
+
+/* =========================================================
+    BACKGROUND
+========================================================= */
+
+const bgCanvas = document.createElement("canvas");
+const bgCtx = bgCanvas.getContext("2d");
+
+bgCanvas.width = W;
+bgCanvas.height = H;
+
+function buildBackground(){
+    bgCtx.fillStyle = "#010208";
+    bgCtx.fillRect(0,0,W,H);
+
+    const galaxy = spawnGalaxy(7.2);
+    bgCtx.globalCompositeOperation = "screen";
+
+    /*
+        Main galaxy
+    */
+    bgCtx.save();
+    bgCtx.translate(W*0.5, H*0.42);
+    bgCtx.rotate(0.18);
+    bgCtx.scale(3.4,1.6);
+    bgCtx.drawImage(galaxy, -450, -450);
+    bgCtx.restore();
+
+    /*
+        Small galaxies
+    */
+    const positions = [
+        { x:170, y:240, s:0.42, r:0.8 },
+        { x:860, y:1500, s:0.58, r:-0.5 },
+        { x:920, y:360, s:0.32, r:1.1 },
+        { x:120, y:1650, s:0.24, r:-1.2 }
+    ];
+
+    positions.forEach(p=>{
+        bgCtx.save();
+        bgCtx.translate(p.x, p.y);
+        bgCtx.rotate(p.r);
+        bgCtx.scale(p.s*1.7, p.s*0.8);
+        bgCtx.globalAlpha = 0.45;
+        bgCtx.drawImage(galaxy, -450, -450);
+        bgCtx.restore();
+    });
+
+    /*
+        Global stars
+    */
+    for(let i=0;i<7000;i++){
+        const x = Math.random()*W;
+        const y = Math.random()*H;
+        const s = Math.random()*2;
+        const a = Math.random();
+        const starColor = REAL_STAR_COLORS[Math.floor(Math.random()*REAL_STAR_COLORS.length)];
+
+        bgCtx.globalAlpha = a;
+        bgCtx.fillStyle = starColor;
+        bgCtx.beginPath();
+        bgCtx.arc(x, y, s, 0, Math.PI*2);
+        bgCtx.fill();
+    }
+    bgCtx.globalAlpha = 1;
+}
+
+buildBackground();
+
+
+/* =========================================================
+    SYSTEMS
+========================================================= */
+
+// 更加鮮明、不重複的行星色彩
+const PLANET_COLORS = [
+    "#ff595e", // 紅
+    "#ffca3a", // 黃
+    "#8ac926", // 綠
+    "#1982c4", // 藍
+    "#6a4c93", // 紫
+    "#f15bb5", // 粉
+    "#00f5d4", // 綠寶石
+    "#fca311"  // 橘
+];
+
+function createPlanets(count, baseOrbit){
+    const arr = [];
+    for(let i=0;i<count;i++){
+        arr.push({
+            orbit: baseOrbit + i*24,
+            angle: Math.random() * Math.PI*2,
+            speed: 0.01 + Math.random()*0.006,
+            size: 1 + Math.random()*1.6,
+            tilt: Math.random() * Math.PI,
+            squash: 0.45 + Math.random()*0.35,
+            color: PLANET_COLORS[Math.floor(Math.random()*PLANET_COLORS.length)]
+        });
+    }
+    return arr;
+}
+
+// 星系軌道基本速度：60秒(1800幀)轉3圈 => (2 * PI * 3) / 1800
+const BASE_ORBIT_SPEED = (Math.PI * 2 * 3) / TOTAL_FRAMES; 
+
+const singleSystem = {
+    orbitRX: 260,
+    orbitRY: 150,
+    speed: BASE_ORBIT_SPEED, // 影片內轉3圈
+    starSize: 2.8,
+    planets: createPlanets(3,60)
+};
+
+const tripleSystem = {
+    orbitRX: 440,
+    orbitRY: 260,
+    speed: BASE_ORBIT_SPEED * 2, // 速度快一倍
+    starSize: 2.2,
+    planets: createPlanets(4,72)
+};
+
+
+/* =========================================================
+    COMETS
+========================================================= */
+
+const COMET_COLORS = [
+    "#8be9ff",
+    "#ffb3ec",
+    "#fff2a8",
+    "#caa8ff",
+    "#9fffcf"
+];
+
+const comets = [];
+const cometCount = 6 + Math.floor(Math.random()*4);
+
+for(let i=0;i<cometCount;i++){
+    const startFrame = Math.floor((TOTAL_FRAMES/cometCount)*i + Math.random()*120);
+    const side = Math.random() > 0.5;
+
+    comets.push({
+        startFrame,
+        duration: 100 + Math.random()*60,
+        color: COMET_COLORS[Math.floor(Math.random()*COMET_COLORS.length)],
+        x: side ? -200 : W+200,
+        y: Math.random()*H*0.8,
+        vx: side ? 10 + Math.random()*5 : -10 - Math.random()*5,
+        vy: -2 + Math.random()*4,
+        size: 2 + Math.random()*2
+    });
+}
+
+
+/* =========================================================
+    DRAW STAR
+========================================================= */
+
+function drawStar(x, y, size, color1="#fff", color2="#ffaa66"){
+    const g = ctx.createRadialGradient(x, y, 0, x, y, size * 10);
+    g.addColorStop(0,color1);
+    g.addColorStop(0.3,color2);
+    g.addColorStop(1,"rgba(0,0,0,0)");
+
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, size * 10, 0, Math.PI*2);
+    ctx.fill();
+
+    // 將內部核心顏色改為與光環漸變匹配（不強迫用純白）
+    ctx.fillStyle = color1;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI*2);
+    ctx.fill();
+}
+
+
+/* =========================================================
+    DRAW COMETS
+========================================================= */
+
+function drawComets(frame){
+    for(const c of comets){
+        const local = frame - c.startFrame;
+        if(local < 0 || local > c.duration) continue;
+
+        const x = c.x + c.vx*local;
+        const y = c.y + c.vy*local;
+
+        /*
+            Tail
+        */
+        const tail = ctx.createLinearGradient(x, y, x - c.vx*10, y - c.vy*10);
+        tail.addColorStop(0, c.color);
+        tail.addColorStop(1, "rgba(0,0,0,0)");
+
+        ctx.strokeStyle = tail;
+        ctx.lineWidth = c.size * 2;
+        ctx.beginPath();
+        ctx.moveTo(x - c.vx*10, y - c.vy*10);
+        ctx.lineTo(x,y);
+        ctx.stroke();
+
+        /*
+            Head
+        */
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(x, y, c.size, 0, Math.PI*2);
+        ctx.fill();
+    }
+}
+
+
+/* =========================================================
+    DRAW SYSTEM
+========================================================= */
+
+function drawSystem(system, t, offset, triple=false){
+    const a = t * system.speed + offset;
+
+    const centerX = CX + Math.cos(a) * system.orbitRX;
+    const centerY = CY + Math.sin(a) * system.orbitRY;
+
+    /*
+        Main orbit
+    */
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 1;
+    ctx.ellipse(CX, CY, system.orbitRX, system.orbitRY, 0, 0, Math.PI*2);
+    ctx.stroke();
+
+    /*
+        BACK HALF
+        hidden by stars
+    */
+    for(const p of system.planets){
+        const pa = t*p.speed + p.angle;
+        const rotation = p.tilt;
+
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(180,220,255,0.12)";
+        ctx.lineWidth = 1;
+        ctx.ellipse(centerX, centerY, p.orbit, p.orbit*p.squash, rotation, Math.PI*0.1, Math.PI*0.9);
+        ctx.stroke();
+    }
+
+    /*
+        Stars
+    */
+    if(triple){
+        // 三體星系不使用白色，改用鮮明的黃、藍、粉紫
+        const colors = [
+            ["#ffee88","rgba(255,180,80,0.4)"],
+            ["#88ccff","rgba(80,160,255,0.4)"],
+            ["#ffaaff","rgba(255,80,180,0.35)"]
+        ];
+
+        for(let i=0;i<3;i++){
+            const aa = t*0.006 + i*2.094;
+            const sx = centerX + Math.cos(aa)*10;
+            const sy = centerY + Math.sin(aa)*7;
+
+            drawStar(sx, sy, system.starSize, colors[i][0], colors[i][1]);
+        }
+    }else{
+        // 單星系不使用白色，改用金黃色核心與橘色光環
+        drawStar(centerX, centerY, system.starSize, "#ffcc55", "#ff6600");
+    }
+
+    /*
+        FRONT HALF
+    */
+    for(const p of system.planets){
+        const pa = t*p.speed + p.angle;
+        const rotation = p.tilt;
+
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(180,220,255,0.28)";
+        ctx.lineWidth = 1.2;
+        ctx.ellipse(centerX, centerY, p.orbit, p.orbit*p.squash, rotation, Math.PI*1.1, Math.PI*1.9);
+        ctx.stroke();
+
+        const ox = Math.cos(pa) * p.orbit;
+        const oy = Math.sin(pa) * p.orbit * p.squash;
+
+        const px = centerX + ox*Math.cos(rotation) - oy*Math.sin(rotation);
+        const py = centerY + ox*Math.sin(rotation) + oy*Math.cos(rotation);
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, p.size, 0, Math.PI*2);
+        ctx.fill();
+    }
+}
+
+
+/* =========================================================
+    RENDER
+========================================================= */
+
+function renderFrame(frame){
+    ctx.clearRect(0,0,W,H);
+    ctx.drawImage(bgCanvas, 0, 0);
+
+    ctx.globalCompositeOperation = "lighter";
+
+    drawSystem(singleSystem, frame, 0, false);
+    drawSystem(tripleSystem, frame, Math.PI*0.9, true);
+
+    drawComets(frame);
+
+    ctx.globalCompositeOperation = "source-over";
+}
+
+
+/* =========================================================
+    PREVIEW
+========================================================= */
+
+let previewFrame = 0;
+function previewLoop(){
+    renderFrame(previewFrame);
+    previewFrame++;
+    requestAnimationFrame(previewLoop);
+}
+
+document.getElementById("previewBtn").onclick = ()=>{
+    previewFrame = 0;
+    previewLoop();
+};
+
+
+/* =========================================================
+    EXPORT
+========================================================= */
+
+document.getElementById("exportBtn").onclick = async ()=>{
+    progressWrap.style.display = "block";
+    progressText.style.display = "block";
+    progressBar.style.width = "0%";
+
+    const stream = canvas.captureStream(FPS);
+    const recorder = new MediaRecorder(stream, { mimeType:"video/webm;codecs=vp9" });
+    const chunks = [];
+
+    recorder.ondataavailable = e=>{
+        if(e.data.size>0){
+            chunks.push(e.data);
+        }
+    };
+
+    recorder.onstop = ()=>{
+        progressWrap.style.display = "none";
+        progressText.style.display = "none";
+
+        const blob = new Blob(chunks, { type:"video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "anime_galaxy_orbit.webm";
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    recorder.start();
+
+    for(let frame=0; frame<TOTAL_FRAMES; frame++){
+        renderFrame(frame);
+
+        const progress = (frame/TOTAL_FRAMES)*100;
+        progressBar.style.width = progress + "%";
+        progressText.textContent = `Rendering ${Math.floor(progress)}%`;
+
+        await new Promise(r=> setTimeout(r, 1000/FPS));
+    }
+
+    progressBar.style.width = "100%";
+    progressText.textContent = "Finalizing video...";
+    recorder.stop();
+};
+
+previewLoop();
+
+</script>
+</body>
+</html>
+

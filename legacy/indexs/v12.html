@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Anime Galaxy Orbit V2</title>
+
+<style>
+html,body{
+    margin:0;
+    background:#000;
+    overflow:hidden;
+}
+
+body{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+canvas{
+    max-height:95vh;
+    aspect-ratio:9/16;
+    background:#000;
+}
+
+#ui{
+    position:fixed;
+    top:12px;
+    left:12px;
+    display:flex;
+    gap:10px;
+    z-index:10;
+}
+
+button{
+    border:none;
+    border-radius:10px;
+    padding:10px 14px;
+    background:#101826;
+    color:#fff;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#1a2740;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <button id="previewBtn">Preview</button>
+    <button id="exportBtn">Export WebM</button>
+</div>
+
+<canvas id="c"></canvas>
+
+<script>
+/*
+    Anime Galaxy Orbit V2
+    ----------------------------------------
+    - Static multi-scale galaxy background
+    - Stronger swirl distortion
+    - Dense stars
+    - Tilted galaxies
+    - Single-star system
+    - Triple-star system
+    - 1080x1920
+    - 30fps
+    - 60s export
+*/
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const W = 1080;
+const H = 1920;
+
+canvas.width = W;
+canvas.height = H;
+
+const CX = W * 0.5;
+const CY = H * 0.5;
+
+const FPS = 30;
+const DURATION = 60;
+const TOTAL_FRAMES = FPS * DURATION;
+
+
+
+
+
+/* =========================================================
+    OFFSCREEN GALAXY
+========================================================= */
+
+const offCanvas = document.createElement("canvas");
+const offCtx = offCanvas.getContext("2d");
+
+offCanvas.width = 900;
+offCanvas.height = 900;
+
+
+
+
+
+/* =========================================================
+    GALAXY GENERATOR
+========================================================= */
+
+function spawnGalaxy(swirlStrength=5.5){
+
+    const w = offCanvas.width;
+    const h = offCanvas.height;
+
+    offCtx.clearRect(0,0,w,h);
+
+    offCtx.globalCompositeOperation = "screen";
+
+    const colors = [
+
+        "rgba(0,70,255,0.06)",
+        "rgba(0,180,255,0.07)",
+        "rgba(120,80,255,0.05)",
+        "rgba(255,120,40,0.05)",
+        "rgba(255,240,120,0.07)"
+    ];
+
+    colors.forEach((color,i)=>{
+
+        const range =
+            w * (0.9 - i * 0.1);
+
+        for(let j=0;j<160;j++){
+
+            drawPolygon(
+                offCtx,
+                w/2,
+                h/2,
+                range,
+                color
+            );
+        }
+    });
+
+    applySwirl(
+        offCtx,
+        w,
+        h,
+        swirlStrength
+    );
+
+
+
+
+
+    /*
+        Dense white stars
+    */
+    for(let i=0;i<12000;i++){
+
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+
+        const size =
+            Math.random() * 1.5;
+
+        const alpha =
+            0.1 + Math.random() * 0.9;
+
+        offCtx.fillStyle =
+            `rgba(255,255,255,${alpha})`;
+
+        offCtx.beginPath();
+        offCtx.arc(
+            x,
+            y,
+            size,
+            0,
+            Math.PI*2
+        );
+        offCtx.fill();
+    }
+
+
+
+
+
+    /*
+        Soft center
+    */
+    const g =
+        offCtx.createRadialGradient(
+            w/2,
+            h/2,
+            0,
+            w/2,
+            h/2,
+            180
+        );
+
+    g.addColorStop(
+        0,
+        "rgba(255,255,220,0.45)"
+    );
+
+    g.addColorStop(
+        0.4,
+        "rgba(255,220,160,0.18)"
+    );
+
+    g.addColorStop(
+        1,
+        "rgba(0,0,0,0)"
+    );
+
+    offCtx.fillStyle = g;
+
+    offCtx.fillRect(0,0,w,h);
+
+    return offCanvas;
+}
+
+
+
+
+
+/* =========================================================
+    POLYGON
+========================================================= */
+
+function drawPolygon(
+    targetCtx,
+    x,
+    y,
+    range,
+    color
+){
+
+    targetCtx.fillStyle = color;
+
+    targetCtx.beginPath();
+
+    const px =
+        x + (Math.random()-0.5)*range;
+
+    const py =
+        y + (Math.random()-0.5)*range;
+
+    const size =
+        20 + Math.random() *
+        range * 0.25;
+
+    const v =
+        3 + Math.floor(Math.random()*4);
+
+    for(let i=0;i<v;i++){
+
+        const a =
+            (i/v) * Math.PI * 2;
+
+        const vx =
+            px +
+            Math.cos(a) *
+            size *
+            Math.random();
+
+        const vy =
+            py +
+            Math.sin(a) *
+            size *
+            Math.random();
+
+        if(i===0){
+
+            targetCtx.moveTo(vx,vy);
+
+        }else{
+
+            targetCtx.lineTo(vx,vy);
+        }
+    }
+
+    targetCtx.fill();
+}
+
+
+
+
+
+/* =========================================================
+    SWIRL
+========================================================= */
+
+function applySwirl(
+    targetCtx,
+    w,
+    h,
+    angle
+){
+
+    const imgData =
+        targetCtx.getImageData(
+            0,
+            0,
+            w,
+            h
+        );
+
+    const data = imgData.data;
+
+    const copy =
+        new Uint8ClampedArray(data);
+
+    const cx = w/2;
+    const cy = h/2;
+
+    const rad = w/2;
+
+    for(let y=0;y<h;y++){
+
+        for(let x=0;x<w;x++){
+
+            const dx = x-cx;
+            const dy = y-cy;
+
+            const dist =
+                Math.sqrt(dx*dx+dy*dy);
+
+            if(dist < rad){
+
+                const p =
+                    (rad-dist)/rad;
+
+                /*
+                    Stronger twist
+                */
+                const theta =
+                    p*p*angle;
+
+                const s =
+                    Math.sin(theta);
+
+                const c =
+                    Math.cos(theta);
+
+                const nx =
+                    Math.floor(
+                        cx + dx*c - dy*s
+                    );
+
+                const ny =
+                    Math.floor(
+                        cy + dx*s + dy*c
+                    );
+
+                if(
+                    nx>=0 &&
+                    nx<w &&
+                    ny>=0 &&
+                    ny<h
+                ){
+
+                    const t =
+                        (y*w+x)*4;
+
+                    const si =
+                        (ny*w+nx)*4;
+
+                    data[t] =
+                        copy[si];
+
+                    data[t+1] =
+                        copy[si+1];
+
+                    data[t+2] =
+                        copy[si+2];
+
+                    data[t+3] =
+                        copy[si+3];
+                }
+            }
+        }
+    }
+
+    targetCtx.putImageData(
+        imgData,
+        0,
+        0
+    );
+}
+
+
+
+
+
+/* =========================================================
+    BACKGROUND CACHE
+========================================================= */
+
+const bgCanvas =
+    document.createElement("canvas");
+
+const bgCtx =
+    bgCanvas.getContext("2d");
+
+bgCanvas.width = W;
+bgCanvas.height = H;
+
+function buildBackground(){
+
+    bgCtx.fillStyle = "#010208";
+    bgCtx.fillRect(0,0,W,H);
+
+    const galaxy =
+        spawnGalaxy(6.2);
+
+    bgCtx.globalCompositeOperation =
+        "screen";
+
+
+
+
+
+    /*
+        Main galaxy
+    */
+    bgCtx.save();
+
+    bgCtx.translate(
+        W*0.5,
+        H*0.42
+    );
+
+    /*
+        Less than 45 degree tilt
+    */
+    bgCtx.rotate(0.18);
+
+    bgCtx.scale(3.3,1.7);
+
+    bgCtx.globalAlpha = 1;
+
+    bgCtx.drawImage(
+        galaxy,
+        -450,
+        -450
+    );
+
+    bgCtx.restore();
+
+
+
+
+
+    /*
+        Smaller galaxies
+    */
+    const positions = [
+
+        {
+            x:170,
+            y:240,
+            s:0.42,
+            r:0.7
+        },
+
+        {
+            x:860,
+            y:1500,
+            s:0.58,
+            r:-0.45
+        },
+
+        {
+            x:920,
+            y:360,
+            s:0.32,
+            r:1.2
+        },
+
+        {
+            x:120,
+            y:1650,
+            s:0.24,
+            r:-1.3
+        }
+    ];
+
+    positions.forEach(p=>{
+
+        bgCtx.save();
+
+        bgCtx.translate(
+            p.x,
+            p.y
+        );
+
+        /*
+            Different tilt angle
+        */
+        bgCtx.rotate(p.r);
+
+        bgCtx.scale(
+            p.s*1.7,
+            p.s*0.8
+        );
+
+        bgCtx.globalAlpha = 0.5;
+
+        bgCtx.drawImage(
+            galaxy,
+            -450,
+            -450
+        );
+
+        bgCtx.restore();
+    });
+
+
+
+
+
+    /*
+        Global stars
+    */
+    bgCtx.globalAlpha = 1;
+
+    for(let i=0;i<5000;i++){
+
+        const x =
+            Math.random()*W;
+
+        const y =
+            Math.random()*H;
+
+        const s =
+            Math.random()*2;
+
+        const a =
+            Math.random();
+
+        bgCtx.fillStyle =
+            `rgba(255,255,255,${a})`;
+
+        bgCtx.beginPath();
+
+        bgCtx.arc(
+            x,
+            y,
+            s,
+            0,
+            Math.PI*2
+        );
+
+        bgCtx.fill();
+    }
+}
+
+buildBackground();
+
+
+
+
+
+/* =========================================================
+    STAR SYSTEMS
+========================================================= */
+
+const PLANET_COLORS = [
+
+    "#bde0ff",
+    "#ffd6a5",
+    "#ffc8dd",
+    "#cdb4ff",
+    "#d8f3dc",
+    "#fff1a8"
+];
+
+function createPlanets(
+    count,
+    baseOrbit
+){
+
+    const arr = [];
+
+    for(let i=0;i<count;i++){
+
+        arr.push({
+
+            orbit:
+                baseOrbit + i*18,
+
+            angle:
+                Math.random() *
+                Math.PI * 2,
+
+            speed:
+                0.004 +
+                Math.random()*0.002,
+
+            size:
+                1 +
+                Math.random()*1.8,
+
+            tilt:
+                Math.random() *
+                Math.PI,
+
+            squash:
+                0.45 +
+                Math.random()*0.4,
+
+            color:
+                PLANET_COLORS[
+                    Math.floor(
+                        Math.random()*
+                        PLANET_COLORS.length
+                    )
+                ]
+        });
+    }
+
+    return arr;
+}
+
+
+
+
+
+const singleSystem = {
+
+    orbitRX: 260,
+    orbitRY: 150,
+
+    speed: 0.00038,
+
+    starSize: 2.8,
+
+    planets:
+        createPlanets(4,55)
+};
+
+const tripleSystem = {
+
+    orbitRX: 440,
+    orbitRY: 260,
+
+    speed: 0.00022,
+
+    starSize: 2.2,
+
+    planets:
+        createPlanets(5,70)
+};
+
+
+
+
+
+/* =========================================================
+    DRAW STAR
+========================================================= */
+
+function drawStar(
+    x,
+    y,
+    size,
+    color1="#fff",
+    color2="#ffaa66"
+){
+
+    const g =
+        ctx.createRadialGradient(
+            x,
+            y,
+            0,
+            x,
+            y,
+            size * 10
+        );
+
+    g.addColorStop(
+        0,
+        color1
+    );
+
+    g.addColorStop(
+        0.3,
+        color2
+    );
+
+    g.addColorStop(
+        1,
+        "rgba(0,0,0,0)"
+    );
+
+    ctx.fillStyle = g;
+
+    ctx.beginPath();
+
+    ctx.arc(
+        x,
+        y,
+        size * 10,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    ctx.fillStyle = "#fff";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        x,
+        y,
+        size,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+}
+
+
+
+
+
+/* =========================================================
+    DRAW SYSTEM
+========================================================= */
+
+function drawSystem(
+    system,
+    t,
+    offset,
+    triple=false
+){
+
+    const a =
+        t *
+        system.speed +
+        offset;
+
+    const centerX =
+        CX +
+        Math.cos(a) *
+        system.orbitRX;
+
+    const centerY =
+        CY +
+        Math.sin(a) *
+        system.orbitRY;
+
+
+
+
+
+    /*
+        Galaxy orbit trail
+    */
+    ctx.beginPath();
+
+    ctx.strokeStyle =
+        "rgba(255,255,255,0.08)";
+
+    ctx.lineWidth = 1;
+
+    ctx.ellipse(
+        CX,
+        CY,
+        system.orbitRX,
+        system.orbitRY,
+        0,
+        0,
+        Math.PI*2
+    );
+
+    ctx.stroke();
+
+
+
+
+
+    /*
+        Triple system
+    */
+    if(triple){
+
+        const colors = [
+
+            ["#fff2cc","rgba(255,180,80,0.4)"],
+            ["#cce6ff","rgba(80,160,255,0.4)"],
+            ["#ffd6f2","rgba(255,80,180,0.35)"]
+        ];
+
+        for(let i=0;i<3;i++){
+
+            const aa =
+                t*0.002 +
+                i*2.094;
+
+            const sx =
+                centerX +
+                Math.cos(aa)*10;
+
+            const sy =
+                centerY +
+                Math.sin(aa)*7;
+
+            drawStar(
+                sx,
+                sy,
+                system.starSize,
+                colors[i][0],
+                colors[i][1]
+            );
+        }
+
+    }else{
+
+        drawStar(
+            centerX,
+            centerY,
+            system.starSize
+        );
+    }
+
+
+
+
+
+    /*
+        Planets
+    */
+    for(const p of system.planets){
+
+        const pa =
+            t*p.speed +
+            p.angle;
+
+        const rotation =
+            p.tilt +
+            t*0.00005;
+
+        ctx.beginPath();
+
+        ctx.strokeStyle =
+            "rgba(180,220,255,0.25)";
+
+        ctx.lineWidth = 1.2;
+
+        ctx.ellipse(
+            centerX,
+            centerY,
+            p.orbit,
+            p.orbit*p.squash,
+            rotation,
+            0,
+            Math.PI*2
+        );
+
+        ctx.stroke();
+
+
+
+
+
+        const ox =
+            Math.cos(pa) *
+            p.orbit;
+
+        const oy =
+            Math.sin(pa) *
+            p.orbit *
+            p.squash;
+
+        const px =
+            centerX +
+            ox*Math.cos(rotation) -
+            oy*Math.sin(rotation);
+
+        const py =
+            centerY +
+            ox*Math.sin(rotation) +
+            oy*Math.cos(rotation);
+
+
+
+
+
+        ctx.fillStyle =
+            p.color;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            px,
+            py,
+            p.size,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fill();
+    }
+}
+
+
+
+
+
+/* =========================================================
+    RENDER
+========================================================= */
+
+function renderFrame(frame){
+
+    ctx.clearRect(0,0,W,H);
+
+    ctx.drawImage(
+        bgCanvas,
+        0,
+        0
+    );
+
+    ctx.globalCompositeOperation =
+        "lighter";
+
+    /*
+        Single system
+    */
+    drawSystem(
+        singleSystem,
+        frame,
+        0,
+        false
+    );
+
+    /*
+        Triple system
+    */
+    drawSystem(
+        tripleSystem,
+        frame,
+        Math.PI*0.9,
+        true
+    );
+
+    ctx.globalCompositeOperation =
+        "source-over";
+}
+
+
+
+
+
+/* =========================================================
+    PREVIEW
+========================================================= */
+
+let previewFrame = 0;
+
+function previewLoop(){
+
+    renderFrame(previewFrame);
+
+    previewFrame++;
+
+    requestAnimationFrame(
+        previewLoop
+    );
+}
+
+document
+.getElementById("previewBtn")
+.onclick = ()=>{
+
+    previewFrame = 0;
+
+    previewLoop();
+};
+
+
+
+
+
+/* =========================================================
+    EXPORT
+========================================================= */
+
+document
+.getElementById("exportBtn")
+.onclick = async ()=>{
+
+    const stream =
+        canvas.captureStream(FPS);
+
+    const recorder =
+        new MediaRecorder(
+            stream,
+            {
+                mimeType:
+                    "video/webm;codecs=vp9"
+            }
+        );
+
+    const chunks = [];
+
+    recorder.ondataavailable = e=>{
+
+        if(e.data.size>0){
+
+            chunks.push(e.data);
+        }
+    };
+
+    recorder.onstop = ()=>{
+
+        const blob =
+            new Blob(
+                chunks,
+                {
+                    type:"video/webm"
+                }
+            );
+
+        const url =
+            URL.createObjectURL(blob);
+
+        const a =
+            document.createElement("a");
+
+        a.href = url;
+
+        a.download =
+            "anime_galaxy_orbit.webm";
+
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
+    recorder.start();
+
+    for(
+        let frame=0;
+        frame<TOTAL_FRAMES;
+        frame++
+    ){
+
+        renderFrame(frame);
+
+        await new Promise(r=>
+            setTimeout(
+                r,
+                1000/FPS
+            )
+        );
+    }
+
+    recorder.stop();
+};
+
+previewLoop();
+
+</script>
+</body>
+</html>

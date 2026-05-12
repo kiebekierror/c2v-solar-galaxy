@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>HD Nebula Swirl Generator</title>
+    <style>
+        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        canvas { max-height: 95vh; aspect-ratio: 9 / 16; background: #000; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <canvas id="galaxyCanvas"></canvas>
+
+<script>
+/**
+ * 高清星雲生成器 V2 - 螺旋扭曲版
+ * 邏輯：
+ * 1. 在全螢幕繪製多組彩色多邊形疊加（包含深藍、紫、品紅、青、金黃）。
+ * 2. 使用自定義的漩渦位移函數 (Swirl Filter) 進行後期處理。
+ * 3. 疊加星點與核心。
+ */
+
+const canvas = document.getElementById('galaxyCanvas');
+const ctx = canvas.getContext('2d');
+const W = 1080;
+const H = 1920;
+canvas.width = W;
+canvas.height = H;
+
+function render() {
+    // 1. 底色
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#02040a';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 增加多樣化的配色組 (配色參考原圖)
+    const colorPalette = [
+        { c: 'rgba(0, 30, 150, 0.03)', r: 1000 },  // 深藍 (大面積)
+        { c: 'rgba(0, 180, 255, 0.04)', r: 700 },  // 青色
+        { c: 'rgba(150, 0, 200, 0.03)', r: 800 },  // 紫色
+        { c: 'rgba(255, 50, 100, 0.02)', r: 600 }, // 品紅
+        { c: 'rgba(255, 200, 50, 0.05)', r: 400 }  // 金黃 (核心區)
+    ];
+
+    ctx.globalCompositeOperation = 'screen';
+
+    // 在全螢幕隨機分佈多邊形疊加組
+    colorPalette.forEach(palette => {
+        // 分佈在螢幕不同位置，而不僅僅是中心
+        for(let i = 0; i < 5; i++) {
+            let rx = W/2 + (Math.random() - 0.5) * W * 0.8;
+            let ry = H*0.45 + (Math.random() - 0.5) * H * 0.5;
+            addNebulaLayer(rx, ry, palette.r, palette.c, 150);
+        }
+    });
+
+    // 3. 核心扭曲特效 (像素處理)
+    // 這一點會讓原本散亂的多邊形變成旋渦
+    applySwirl(W/2, H*0.45, 900, 2.5);
+
+    // 4. 疊加核心發光 (扭曲後再疊加，保持核心穩定)
+    const coreGrad = ctx.createRadialGradient(W/2, H*0.45, 0, W/2, H*0.45, 150);
+    coreGrad.addColorStop(0, 'rgba(255, 255, 230, 0.9)');
+    coreGrad.addColorStop(0.3, 'rgba(255, 200, 50, 0.4)');
+    coreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = coreGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 5. 星點
+    for (let i = 0; i < 1500; i++) {
+        let x = Math.random() * W;
+        let y = Math.random() * H;
+        let s = Math.random() * 2;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.random()})`;
+        ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill();
+    }
+
+    // 6. 人影
+    ctx.globalCompositeOperation = 'source-over';
+    drawWatcher(W * 0.72, H * 0.82);
+}
+
+/**
+ * 多邊形堆疊函數
+ */
+function addNebulaLayer(x, y, range, color, count) {
+    ctx.fillStyle = color;
+    for (let i = 0; i < count; i++) {
+        ctx.beginPath();
+        let px = x + (Math.random() - 0.5) * range;
+        let py = y + (Math.random() - 0.5) * range;
+        let vertices = 3 + Math.floor(Math.random() * 3);
+        let size = 10 + Math.random() * range * 0.4;
+        for (let j = 0; j < vertices; j++) {
+            let ang = (j / vertices) * Math.PI * 2;
+            let vx = px + Math.cos(ang) * size * Math.random();
+            let vy = py + Math.sin(ang) * size * Math.random();
+            j === 0 ? ctx.moveTo(vx, vy) : ctx.lineTo(vx, vy);
+        }
+        ctx.fill();
+    }
+}
+
+/**
+ * 核心功能：漩渦扭曲濾鏡
+ * @param {number} centerX 中心X
+ * @param {number} centerY 中心Y
+ * @param {number} radius 扭曲半徑
+ * @param {number} angle 強度 (弧度)
+ */
+function applySwirl(centerX, centerY, radius, angle) {
+    const imageData = ctx.getImageData(0, 0, W, H);
+    const data = imageData.data;
+    const copy = new Uint8ClampedArray(data);
+
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            let dx = x - centerX;
+            let dy = y - centerY;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance < radius) {
+                // 越靠近中心旋轉角度越大
+                let percent = (radius - distance) / radius;
+                let theta = percent * percent * angle;
+                let sin = Math.sin(theta);
+                let cos = Math.cos(theta);
+
+                let nx = Math.floor(centerX + dx * cos - dy * sin);
+                let ny = Math.floor(centerY + dx * sin + dy * cos);
+
+                // 邊界檢查
+                if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+                    let targetIdx = (y * W + x) * 4;
+                    let sourceIdx = (ny * W + nx) * 4;
+                    data[targetIdx] = copy[sourceIdx];
+                    data[targetIdx + 1] = copy[sourceIdx + 1];
+                    data[targetIdx + 2] = copy[sourceIdx + 2];
+                    data[targetIdx + 3] = copy[sourceIdx + 3];
+                }
+            }
+        }
+    }
+    ctx.putImageData(imageData, 0, 0);
+}
+
+function drawWatcher(bx, by) {
+    ctx.fillStyle = '#020308';
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx - 80, by - 40, bx - 130, by + 400);
+    ctx.lineTo(bx + 400, by + 400);
+    ctx.fill();
+    // 簡單的頭部與手部暗示
+    ctx.beginPath();
+    ctx.arc(bx - 30, by - 60, 18, 0, 7);
+    ctx.fill();
+}
+
+render();
+</script>
+</body>
+</html>
+

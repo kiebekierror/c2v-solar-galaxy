@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>Canvas Galaxy Reconstruction</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background: #000;
+            /* 保持 9:16 比例在螢幕上顯示 */
+            max-height: 95vh;
+            aspect-ratio: 9 / 16;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="galaxyCanvas"></canvas>
+
+<script>
+/**
+ * Canvas Galaxy Generator
+ * Logic: Layering thousands of semi-transparent polygons to simulate nebula density.
+ */
+
+const canvas = document.getElementById('galaxyCanvas');
+const ctx = canvas.getContext('2d');
+
+// 1. Set HD Resolution (1080x1920)
+const W = 1080;
+const H = 1920;
+canvas.width = W;
+canvas.height = H;
+
+function draw() {
+    // Clean background
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#050812';
+    ctx.fillRect(0, 0, W, H);
+
+    // Enable 'screen' or 'lighter' for additive color blending (shining effect)
+    ctx.globalCompositeOperation = 'screen';
+
+    // --- Layer 1: Distant Deep Blue Nebula ---
+    // Large, very faint shapes
+    addNebulaLayer(W * 0.5, H * 0.45, 800, 'rgba(20, 40, 120, 0.02)', 150);
+
+    // --- Layer 2: The Spiral Arms (Cyan/Blue) ---
+    // Using an elliptical distribution to mimic the rotation in the image
+    for(let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.45);
+        ctx.rotate(i * Math.PI / 2.5);
+        addNebulaLayer(100, 0, 400, 'rgba(0, 150, 255, 0.03)', 100);
+        ctx.restore();
+    }
+
+    // --- Layer 3: Central Golden Glow ---
+    addNebulaLayer(W * 0.5, H * 0.45, 250, 'rgba(255, 180, 50, 0.04)', 200);
+
+    // --- Layer 4: The Core Brightness ---
+    const coreGrad = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, 120);
+    coreGrad.addColorStop(0, 'rgba(255, 255, 220, 0.8)');
+    coreGrad.addColorStop(0.4, 'rgba(255, 220, 100, 0.2)');
+    coreGrad.addColorStop(1, 'rgba(255, 150, 50, 0)');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.45, 120, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- Layer 5: Random Star Field ---
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 1200; i++) {
+        let x = Math.random() * W;
+        let y = Math.random() * H;
+        let size = Math.random() * 2.5;
+        let brightness = Math.random();
+        ctx.fillStyle = `rgba(255, 255, 255, ${brightness})`;
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // --- Layer 6: Bottom Silhouette (The Watcher) ---
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#020408';
+    drawWatcher(W * 0.75, H * 0.85);
+}
+
+/**
+ * Creates organic nebula texture by stacking random polygons
+ */
+function addNebulaLayer(x, y, range, color, count) {
+    ctx.fillStyle = color;
+    for (let i = 0; i < count; i++) {
+        ctx.beginPath();
+        let px = x + (Math.random() - 0.5) * range;
+        let py = y + (Math.random() - 0.5) * range;
+        let vertices = 4 + Math.floor(Math.random() * 4);
+        let size = 20 + Math.random() * range * 0.3;
+
+        for (let j = 0; j < vertices; j++) {
+            let ang = (j / vertices) * Math.PI * 2;
+            let vx = px + Math.cos(ang) * size * Math.random();
+            let vy = py + Math.sin(ang) * size * Math.random();
+            if (j === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
+/**
+ * Simple silhouette drawing logic
+ */
+function drawWatcher(bx, by) {
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    // Body / Rock
+    ctx.quadraticCurveTo(bx - 100, by - 50, bx - 150, by + 300);
+    ctx.lineTo(bx + 300, by + 300);
+    ctx.lineTo(bx + 100, by);
+    // Head / Shoulder gesture
+    ctx.arc(bx - 20, by - 80, 15, 0, Math.PI * 2); 
+    ctx.fill();
+}
+
+// Execute
+draw();
+
+// Optional: Right click to save as PNG in offline browser
+console.log("Right-click the canvas to save as image.");
+</script>
+</body>
+</html>
+

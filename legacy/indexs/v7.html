@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>9:16 1080x1920 Anime Solar System Recorder</title>
+<style>
+  html,body { height:100%; margin:0; background:#000; display:flex; align-items:center; justify-content:center; }
+  #container { width:360px; max-width:95vw; text-align:center; color:#fff; font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans CJK TC"; }
+  canvas { width: 360px; height: 640px; background: #000; display:block; margin:0 auto; border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,0.8); }
+  button { margin-top:12px; padding:10px 16px; font-size:16px; border-radius:8px; border:none; cursor:pointer; background:linear-gradient(90deg,#ffb347,#ffcc33); color:#111; }
+  #status { margin-top:8px; font-size:13px; color:#ddd; }
+  a { color:#8cf; }
+</style>
+</head>
+<body>
+<div id="container">
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <div>
+    <button id="startBtn">Start Recording (60s)</button>
+  </div>
+  <div id="status">解析度：<strong>1080×1920</strong>；幀率：<strong>30fps</strong>；長度：<strong>60s</strong></div>
+</div>
+
+<script>
+/*
+  單檔動畫錄製腳本
+  - Canvas 解析度：1080x1920 (9:16)
+  - captureStream(30) -> 30fps
+  - MediaRecorder 錄製 60 秒
+  - WebAudio 產生背景音效並合併到錄製流
+  - 動畫風格：動漫渲染、銀河背景靜態、太陽帶尾巴彗星感、行星繞太陽
+*/
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+const W = canvas.width, H = canvas.height;
+
+const startBtn = document.getElementById('startBtn');
+const status = document.getElementById('status');
+
+let rafId = null;
+let startTime = null;
+const DURATION = 60 * 1000; // ms
+const FPS = 30;
+const FRAME_INTERVAL = 1000 / FPS;
+
+// Scene parameters
+const galaxy = createGalaxyBackground(W, H);
+const stars = createStarfield(300, W, H);
+const distantGlow = createGalaxyGlow(W, H);
+
+// Solar system parameters
+const sunSystem = {
+  // galaxy center (static) - place center slightly above center for cinematic feel
+  galaxyCenter: { x: W * 0.5, y: H * 0.45 },
+  // sun orbit around galaxy center (elliptical)
+  sunOrbit: { a: W * 0.28, b: H * 0.12, period: 40 * 1000 }, // 40s per full orbit
+  // sun visual
+  sunRadius: 60,
+  // planets: array of {r, radius, period, color, phase}
+  planets: [
+    { r: 110, radius: 10, period: 2.0, color: '#c9d6ff', phase: 0.1 },
+    { r: 160, radius: 14, period: 3.2, color: '#ffd1a9', phase: 0.6 },
+    { r: 220, radius: 18, period: 5.0, color: '#8fe6a6', phase: 0.2 },
+    { r: 300, radius: 26, period: 8.0, color: '#9ad0ff', phase: 0.9 },
+    { r: 380, radius: 20, period: 12.0, color: '#f2d1ff', phase: 0.4 }
+  ],
+  // comet-like tail settings
+  tailParticles: []
+};
+
+// Pre-generate tail particles pool
+for (let i=0;i<200;i++){
+  sunSystem.tailParticles.push({ x:0,y:0, life:0, maxLife: 0, size:0, alpha:0 });
+}
+
+// WebAudio setup
+let audioCtx, masterGain, audioDest, bgOsc, noiseNode;
+function setupAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.12;
+  masterGain.connect(audioCtx.destination);
+
+  // create a subtle ambient pad using two oscillators
+  const osc1 = audioCtx.createOscillator();
+  osc1.type = 'sine';
+  osc1.frequency.value = 110; // low
+  const osc2 = audioCtx.createOscillator();
+  osc2.type = 'sine';
+  osc2.frequency.value = 220;
+  const g1 = audioCtx.createGain(); g1.gain.value = 0.02;
+  const g2 = audioCtx.createGain(); g2.gain.value = 0.02;
+  osc1.connect(g1); g1.connect(masterGain);
+  osc2.connect(g2); g2.connect(masterGain);
+  osc1.start(); osc2.start();
+
+  // gentle pulsing using LFO
+  const lfo = audioCtx.createOscillator();
+  lfo.frequency.value = 0.08;
+  const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 0.02;
+  lfo.connect(lfoGain);
+  lfoGain.connect(g1.gain);
+  lfoGain.connect(g2.gain);
+  lfo.start();
+
+  // soft noise for space ambience
+  const bufferSize = 2 * audioCtx.sampleRate;
+  const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const output = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) output[i] = (Math.random() * 2 - 1) * 0.2;
+  const whiteNoise = audioCtx.createBufferSource();
+  whiteNoise.buffer = noiseBuffer;
+  whiteNoise.loop = true;
+  const noiseGain = audioCtx.createGain(); noiseGain.gain.value = 0.02;
+  whiteNoise.connect(noiseGain); noiseGain.connect(masterGain);
+  whiteNoise.start();
+
+  // create MediaStream destination to capture audio
+  audioDest = audioCtx.createMediaStreamDestination();
+  masterGain.connect(audioDest);
+}
+
+// Start recording handler
+startBtn.addEventListener('click', async () => {
+  startBtn.disabled = true;
+  startBtn.textContent = 'Recording...';
+  status.textContent = '準備中：啟動音訊與錄製器，請允許麥克風/音訊（若瀏覽器要求）';
+
+  // resume audio context on user gesture
+  if (!audioCtx) setupAudio();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+  // capture canvas stream at 30fps
+  const canvasStream = canvas.captureStream(FPS);
+
+  // combine audio and video tracks
+  const combined = new MediaStream();
+  canvasStream.getVideoTracks().forEach(t => combined.addTrack(t));
+  if (audioDest && audioDest.stream) {
+    audioDest.stream.getAudioTracks().forEach(t => combined.addTrack(t));
+  }
+
+  // MediaRecorder options
+  let options = { mimeType: 'video/webm;codecs=vp9' };
+  if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+    options = { mimeType: 'video/webm;codecs=vp8' };
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) options = {};
+  }
+
+  const recorder = new MediaRecorder(combined, options);
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'solar_system_9x16_60s.webm';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    startBtn.disabled = false;
+    startBtn.textContent = 'Start Recording (60s)';
+    status.textContent = '錄製完成，檔案已下載。';
+  };
+
+  recorder.start();
+  status.textContent = '錄製中：60 秒，請稍候...';
+
+  // start animation loop and stop after DURATION
+  startTime = performance.now();
+  lastFrameTime = startTime;
+  animateLoop(startTime);
+
+  setTimeout(() => {
+    // stop recorder and animation
+    recorder.stop();
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }, DURATION);
+});
+
+// Animation loop variables
+let lastFrameTime = 0;
+function animateLoop(now) {
+  rafId = requestAnimationFrame(animateLoop);
+  const elapsed = now - startTime;
+  // throttle to target FPS
+  if (now - lastFrameTime < FRAME_INTERVAL - 1) return;
+  lastFrameTime = now;
+
+  // normalized time 0..1 over DURATION (but allow looping for sun orbit)
+  const t = Math.min(elapsed / DURATION, 1);
+  renderFrame(elapsed, t);
+}
+
+// Rendering functions
+function renderFrame(ms, tNorm) {
+  // clear
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,W,H);
+
+  // draw static galaxy background (pre-rendered)
+  ctx.drawImage(galaxy, 0, 0);
+
+  // subtle distant glow overlay
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(distantGlow, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+
+  // draw static stars (twinkle via alpha modulation)
+  drawStars(ms);
+
+  // compute sun position along elliptical orbit around galaxy center
+  const sunAngle = (ms % sunSystem.sunOrbit.period) / sunSystem.sunOrbit.period * Math.PI * 2;
+  const sx = sunSystem.galaxyCenter.x + sunSystem.sunOrbit.a * Math.cos(sunAngle);
+  const sy = sunSystem.galaxyCenter.y + sunSystem.sunOrbit.b * Math.sin(sunAngle);
+
+  // draw solar system (sun + planets) — this is the only moving system
+  drawSolarSystem(sx, sy, ms);
+
+  // vignette / cinematic color grading
+  drawVignette();
+}
+
+function drawStars(ms) {
+  for (let i=0;i<stars.length;i++){
+    const s = stars[i];
+    // twinkle
+    const tw = 0.6 + 0.4 * Math.sin((ms * 0.001 * s.twinkleSpeed) + s.phase);
+    ctx.fillStyle = `rgba(255,255,255,${s.alpha * tw})`;
+    ctx.fillRect(s.x, s.y, s.size, s.size);
+  }
+}
+
+function drawSolarSystem(cx, cy, ms) {
+  // draw orbit rings (soft)
+  ctx.save();
+  ctx.translate(cx, cy);
+  // planets orbits
+  for (let i=0;i<sunSystem.planets.length;i++){
+    const p = sunSystem.planets[i];
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(255,255,255,0.03)`;
+    ctx.lineWidth = 1;
+    ctx.ellipse(0,0,p.r,p.r*0.6,0,0,Math.PI*2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // draw sun tail particles (comet-like)
+  updateTailParticles(cx, cy, ms);
+  renderTailParticles();
+
+  // draw sun with glow and anime-style rim lighting
+  drawSun(cx, cy, ms);
+
+  // draw planets orbiting sun
+  for (let i=0;i<sunSystem.planets.length;i++){
+    const p = sunSystem.planets[i];
+    const ang = (ms / 1000 / p.period) * Math.PI * 2 + p.phase;
+    const px = cx + p.r * Math.cos(ang);
+    const py = cy + p.r * Math.sin(ang) * 0.6;
+    // planet shadow / rim
+    const grad = ctx.createRadialGradient(px - p.radius*0.4, py - p.radius*0.4, p.radius*0.2, px, py, p.radius*2);
+    grad.addColorStop(0, p.color);
+    grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(px, py, p.radius, 0, Math.PI*2);
+    ctx.fill();
+
+    // tiny atmosphere rim
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+function drawSun(cx, cy, ms) {
+  // glow
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, sunSystem.sunRadius*6);
+  glow.addColorStop(0, 'rgba(255,240,200,0.95)');
+  glow.addColorStop(0.2, 'rgba(255,200,120,0.6)');
+  glow.addColorStop(0.6, 'rgba(255,120,40,0.12)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, sunSystem.sunRadius*6, 0, Math.PI*2);
+  ctx.fill();
+
+  // core with anime-style highlights
+  const coreGrad = ctx.createRadialGradient(cx - sunSystem.sunRadius*0.2, cy - sunSystem.sunRadius*0.2, 0, cx, cy, sunSystem.sunRadius);
+  coreGrad.addColorStop(0, '#fff9e6');
+  coreGrad.addColorStop(0.4, '#ffd27a');
+  coreGrad.addColorStop(1, '#ff8a2b');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, sunSystem.sunRadius, 0, Math.PI*2);
+  ctx.fill();
+
+  // stylized rim lines (anime)
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, sunSystem.sunRadius + 6, 0, Math.PI*2);
+  ctx.stroke();
+
+  // small animated flare
+  const flareAngle = (ms * 0.0008) % (Math.PI*2);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(flareAngle);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(-sunSystem.sunRadius*0.1, -sunSystem.sunRadius*3, sunSystem.sunRadius*0.2, sunSystem.sunRadius*2.6);
+  ctx.restore();
+}
+
+// Tail particle system: spawn behind sun relative to sun's motion direction
+function updateTailParticles(cx, cy, ms) {
+  // compute sun velocity direction (approx by derivative of orbit)
+  const t = ms;
+  const p = sunSystem.sunOrbit;
+  const angle = (t % p.period) / p.period * Math.PI * 2;
+  // derivative
+  const vx = -p.a * Math.sin(angle) * (2*Math.PI / p.period);
+  const vy =  p.b * Math.cos(angle) * (2*Math.PI / p.period);
+  const speed = Math.hypot(vx, vy) + 0.0001;
+  const dirx = -vx / speed; // tail points opposite to velocity
+  const diry = -vy / speed;
+
+  // spawn some particles each frame
+  for (let i=0;i<3;i++){
+    const p = sunSystem.tailParticles[i % sunSystem.tailParticles.length];
+    if (p.life <= 0) {
+      p.life = 1;
+      p.maxLife = 400 + Math.random()*800;
+      p.size = 6 + Math.random()*10;
+      p.alpha = 0.6 + Math.random()*0.4;
+      p.x = cx + dirx * (sunSystem.sunRadius * 0.6) + (Math.random()-0.5)*8;
+      p.y = cy + diry * (sunSystem.sunRadius * 0.6) + (Math.random()-0.5)*8;
+      p.vx = dirx * (30 + Math.random()*80) + (Math.random()-0.5)*10;
+      p.vy = diry * (30 + Math.random()*80) + (Math.random()-0.5)*10;
+    }
+  }
+
+  // update all
+  for (let i=0;i<sunSystem.tailParticles.length;i++){
+    const p = sunSystem.tailParticles[i];
+    if (p.life > 0) {
+      p.x += p.vx * (1/60);
+      p.y += p.vy * (1/60);
+      p.life += 16.67; // ms per frame approx
+      if (p.life > p.maxLife) p.life = 0;
+    }
+  }
+}
+
+function renderTailParticles() {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i=0;i<sunSystem.tailParticles.length;i++){
+    const p = sunSystem.tailParticles[i];
+    if (p.life > 0) {
+      const lifeRatio = 1 - (p.life / p.maxLife);
+      const size = p.size * (0.4 + lifeRatio*0.8);
+      const alpha = p.alpha * lifeRatio * 0.9;
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, size*2);
+      grad.addColorStop(0, `rgba(255,230,200,${alpha})`);
+      grad.addColorStop(0.5, `rgba(255,140,80,${alpha*0.6})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawVignette() {
+  const g = ctx.createRadialGradient(W/2, H/2, Math.max(W,H)*0.2, W/2, H/2, Math.max(W,H)*0.8);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,W,H);
+}
+
+/* Utility: create static galaxy background as offscreen canvas */
+function createGalaxyBackground(w,h){
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const gctx = off.getContext('2d');
+
+  // base gradient
+  const bg = gctx.createLinearGradient(0,0,0,h);
+  bg.addColorStop(0, '#020014');
+  bg.addColorStop(0.4, '#0b0b2b');
+  bg.addColorStop(1, '#050018');
+  gctx.fillStyle = bg;
+  gctx.fillRect(0,0,w,h);
+
+  // large nebula shapes (soft brushes)
+  for (let i=0;i<6;i++){
+    const gx = Math.random()*w;
+    const gy = Math.random()*h;
+    const rad = Math.max(w,h) * (0.2 + Math.random()*0.6);
+    const grad = gctx.createRadialGradient(gx,gy,0,gx,gy,rad);
+    const c1 = `hsla(${200 + Math.random()*60}, 80%, ${20 + Math.random()*30}%, ${0.06 + Math.random()*0.12})`;
+    const c2 = `hsla(${260 + Math.random()*40}, 60%, ${30 + Math.random()*30}%, 0)`;
+    grad.addColorStop(0, c1);
+    grad.addColorStop(1, c2);
+    gctx.fillStyle = grad;
+    gctx.beginPath();
+    gctx.ellipse(gx,gy,rad,rad*0.6, Math.random()*Math.PI, 0, Math.PI*2);
+    gctx.fill();
+  }
+
+  // subtle spiral arms (stylized)
+  gctx.globalCompositeOperation = 'lighter';
+  gctx.strokeStyle = 'rgba(255,255,255,0.02)';
+  gctx.lineWidth = 2;
+  for (let arm=0; arm<3; arm++){
+    gctx.beginPath();
+    const cx = w*0.5, cy = h*0.45;
+    for (let a=0; a<800; a++){
+      const theta = a * 0.12 + arm * 2.0;
+      const r = 20 + a * 1.6;
+      const x = cx + r * Math.cos(theta) * (1 + 0.02*Math.sin(a*0.3));
+      const y = cy + r * Math.sin(theta) * (0.6 + 0.02*Math.cos(a*0.2));
+      if (a===0) gctx.moveTo(x,y); else gctx.lineTo(x,y);
+    }
+    gctx.stroke();
+  }
+  gctx.globalCompositeOperation = 'source-over';
+
+  return off;
+}
+
+/* Distant glow overlay */
+function createGalaxyGlow(w,h){
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const gctx = off.getContext('2d');
+  const grad = gctx.createRadialGradient(w*0.5, h*0.45, 0, w*0.5, h*0.45, Math.max(w,h)*0.9);
+  grad.addColorStop(0, 'rgba(255,200,160,0.06)');
+  grad.addColorStop(0.4, 'rgba(200,160,255,0.02)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0,0,w,h);
+  return off;
+}
+
+/* Starfield generation */
+function createStarfield(count, w, h) {
+  const arr = [];
+  for (let i=0;i<count;i++){
+    arr.push({
+      x: Math.random()*w,
+      y: Math.random()*h,
+      size: Math.random()*1.6 + 0.4,
+      alpha: 0.2 + Math.random()*0.9,
+      twinkleSpeed: 0.5 + Math.random()*2.5,
+      phase: Math.random()*Math.PI*2
+    });
+  }
+  return arr;
+}
+
+/* --- end of scene code --- */
+
+</script>
+</body>
+</html>
+

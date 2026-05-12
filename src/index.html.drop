@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Galaxy Preview</title>
+<style>
+body { margin:0; background:#000; overflow:hidden; }
+canvas { width:100vw; height:100vh; }
+button {
+    position:fixed;
+    top:10px;
+    left:10px;
+    padding:10px;
+}
+</style>
+</head>
+<body>
+
+<button id="export">Export</button>
+<canvas id="c"></canvas>
+
+<script type="module">
+
+import { renderFrame, CONFIG } from "../core/render.js";
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+canvas.width = CONFIG.W;
+canvas.height = CONFIG.H;
+
+let f = 0;
+
+function loop() {
+    renderFrame(ctx, f++, CONFIG.W, CONFIG.H);
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+// ==========================
+// EXPORT → Node server
+// ==========================
+
+document.getElementById("export").onclick = async () => {
+
+    await fetch("http://localhost:3000/render", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            fps: 30,
+            duration: 60
+        })
+    });
+
+    alert("Render started in backend 🚀");
+};
+
+</script>
+
+</body>
+</html>
