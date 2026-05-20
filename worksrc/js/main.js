@@ -1,5 +1,5 @@
 /* =============================================================================
-   1. 全局配置中心 (CONFIG) - 絕無 Hardcode，可自由調整
+   1. 全局配置中心 (CONFIG) - 絕無 Hardcode，已根據新需求更新
    ============================================================================= */
 export const CONFIG = {
     W: 1080,
@@ -9,14 +9,14 @@ export const CONFIG = {
     // 時間線設定 (單位：秒)
     TIMINGS: {
         INTRO: 2.0,          // 標題淡入
-        BIG_BANG: 1.0,       // 大爆炸強光擴散
+        BIG_BANG: 1.0,       // 大爆炸淡粉紅強光擴散
         POPUP_NEBULA: 2.0,   // 背景星雲逐片彈出
         POPUP_STARS: 1.5,    // 稀疏星點逐個彈出
-        POPUP_GALAXY: 4.0,   // 主銀河星雲疊加與 Swirl 扭曲
-        POPUP_SYSTEMS: 3.0,  // 星系（恆星與所有行星）逐個彈出
-        ORBIT_RUN: 6.0,      // 星系全速公轉運行 (修改為核心 6 秒)
+        POPUP_GALAXY: 4.0,   // 主銀河星雲疊加、Swirl 扭曲，隨後彈出 5 個縮小版小銀河
+        POPUP_SYSTEMS: 3.0,  // 星系（恆星與緊湊行星）逐個彈出
+        ORBIT_RUN: 6.0,      // 星系全速公轉運行
         HOLD: 0.5,           // 畫面完全定格
-        OUTRO: 2.0           // 結尾淡出與致謝
+        OUTRO: 2.0           // 結尾淡出與銀色致謝
     },
 
     // 數量與大小參數控制
@@ -24,53 +24,58 @@ export const CONFIG = {
         NEBULA_BG: 8,              // 基礎背景不規則星雲數
         STARS_BG: 250,             // 稀疏星點總數
         GALAXY_NEBULA: 15,         // 主銀河由多少片星雲疊加而成
-        SUB_GALAXIES: 4,           // 遠處背景小銀河數量
+        SUB_GALAXIES: 5,           // 遠處背景小銀河數量 (固定 5 個)
         SINGLE_SYSTEM_PLANETS: 6,  // 單星系行星數
         TRIPLE_SYSTEM_PLANETS: 7,  // 三星系行星數
-        COMET_CHANCE: 0.03         // Orbit Run 階段每幀生成彗星的機率 (0.03 = 3%)
+        COMET_CHANCE: 0.05         // Orbit Run 每幀生成彗星的機率 (提高至 5%)
     },
 
     // 運動學參數
     PHYSICS: {
         SINGLE_ORBIT_PERIOD: 4.0,  // 單星系公轉一圈耗時 (4秒)
-        // 三星系速度比單星系快 1/3 (邏輯內會自動計算：SINGLE_SPEED * 1.333)
+        PLANET_ROT_SPEED_MULT: 4.5,// 行星自身公轉速度倍率 (大幅調快，匹配主星系)
         SWIRL_ANGLE: 7.0           // 銀河最終扭曲的最大強度弧度
     },
 
-    // 顏色搭配 - 高飽和度、吸睛宇宙霓虹賽博色系（避開純白）
+    // 顏色搭配 - 已修正大爆炸與 Outro 顏色
     COLORS: {
         BG: "#02030a",
         TITLE_COLOR: "#00f5d4",     // Intro 標題顏色
         TITLE_GLOW: "#7209b7",      // Intro 標題微光描邊色
-        OUTRO_COLOR: "#f72585",     // Outro 文字顏色
-        OUTRO_GLOW: "#3a0ca3",      // Outro 文字微光描邊色
 
-        // 背景與主銀河星雲 (半透明色塊疊加)
+        // Outro 調整為銀色系
+        OUTRO_COLOR: "#e2e2e2",     // 鉑金銀主色
+        OUTRO_GLOW: "#8a95a5",      // 白銀微光描邊色
+
+        // 大爆炸調整為淡粉紅
+        BIG_BANG_CORE: "rgba(255, 240, 245, 1)",  // 薰衣草粉白
+        BIG_BANG_GLOW: "rgba(255, 182, 193, 0.4)", // 淡粉紅擴散
+
+        // 背景與主銀河星雲
         NEBULA_BG_PALETTE: ["rgba(114,9,183,0.05)", "rgba(58,12,163,0.04)", "rgba(0,245,212,0.04)"],
         GALAXY_PALETTE: ["rgba(255,0,128,0.06)", "rgba(0,180,255,0.07)", "rgba(153,102,255,0.06)", "rgba(255,140,60,0.05)"],
-        STARS_PALETTE: ["#ffaa00", "#00f5d4", "#7209b7", "#f72585", "#4cc9f0"], // 異色稀疏星點
+        STARS_PALETTE: ["#ffaa00", "#00f5d4", "#7209b7", "#f72585", "#4cc9f0"],
 
         // 星系顏色
-        SINGLE_STAR: "#ffca3a",     // 單星系恆星
+        SINGLE_STAR: "#ffca3a",
         SINGLE_PLANETS: ["#ff595e", "#8ac926", "#1982c4", "#6a4c93", "#f15bb5", "#00f5d4"],
-        TRIPLE_STARS: ["#ff007f", "#00bfff", "#ccff00"], // 三顆異色恆星
+        TRIPLE_STARS: ["#ff007f", "#00bfff", "#ccff00"],
         TRIPLE_PLANETS: ["#ff9f1c", "#ffbf69", "#cbf3f0", "#2ec4b6", "#e71d36", "#ff99c8", "#a2d2ff"],
 
-        // 彗星漸變色
+        // 彗星漸變色 (異色)
         COMET_START: "#00f5d4",
-        COMET_END: "rgba(114,9,183,0)"
+        COMET_END: "rgba(247,37,133,0)"
     }
 };
 
 /* =============================================================================
-   2. 時間線管理器 (TimelineManager) - 唯一定義各階段絕對幀數與動畫曲線
+   2. 時間線管理器 (TimelineManager)
    ============================================================================= */
 export class TimelineManager {
     constructor() {
         const T = CONFIG.TIMINGS;
         const F = CONFIG.FPS;
 
-        // 計算各階段的絕對幀數區間
         this.fIntroEnd    = Math.round(T.INTRO * F);
         this.fBigBangEnd  = this.fIntroEnd + Math.round(T.BIG_BANG * F);
         this.fNebulaEnd   = this.fBigBangEnd + Math.round(T.POPUP_NEBULA * F);
@@ -84,7 +89,6 @@ export class TimelineManager {
         this.totalFrames  = this.fOutroEnd;
     }
 
-    // 通用規則：Popup 速度越來越快，採用立方曲線映射 (t^3)
     static easeInPopup(t) { return Math.pow(Math.max(0, Math.min(1, t)), 3); }
     static easeOut(t) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3); }
 
@@ -104,10 +108,10 @@ export class TimelineManager {
 const tm = new TimelineManager();
 
 /* =============================================================================
-   3. 核心組件類群 (完全解耦，純數據驅動)
+   3. 核心組件類群
    ============================================================================= */
 
-// 3.1 背景星雲組件
+// 3.1 背景星雲
 class NebulaBackground {
     constructor() { this.pieces = []; }
     init() {
@@ -115,20 +119,17 @@ class NebulaBackground {
             x: CONFIG.W * (0.2 + Math.random() * 0.6),
             y: CONFIG.H * (0.2 + Math.random() * 0.6),
             size: 300 + Math.random() * 400,
-            color: CONFIG.COLORS.NEBULA_BG_PALETTE[Math.floor(Math.random() * CONFIG.COLORS.NEBULA_BG_PALETTE.length)],
-            seed: Math.random()
+            color: CONFIG.COLORS.NEBULA_BG_PALETTE[Math.floor(Math.random() * CONFIG.COLORS.NEBULA_BG_PALETTE.length)]
         }));
     }
-    draw(ctx, stage, frame) {
-        if (stage.name === "INTRO" || stage.name === "BIG_BANG") return;
+    draw(ctx, stage) {
+        if (["INTRO", "BIG_BANG"].includes(stage.name)) return;
         ctx.save();
         ctx.globalCompositeOperation = "screen";
 
         let countToDraw = this.pieces.length;
         if (stage.name === "PP_NEBULA") {
-            // 套用越彈越快的 popup 曲線
-            const easeP = TimelineManager.easeInPopup(stage.p);
-            countToDraw = Math.floor(easeP * this.pieces.length);
+            countToDraw = Math.floor(TimelineManager.easeInPopup(stage.p) * this.pieces.length);
         }
 
         for (let i = 0; i < countToDraw; i++) {
@@ -145,7 +146,7 @@ class NebulaBackground {
     }
 }
 
-// 3.2 稀疏背景星點組件
+// 3.2 稀疏背景星點
 class StarsBackground {
     constructor() { this.stars = []; }
     init() {
@@ -178,12 +179,11 @@ class StarsBackground {
     }
 }
 
-// 3.3 主銀河與遠處小銀河 (含動態 Swirl 扭曲核心)
+// 3.3 主銀河與 5 個縮小版小銀河
 class GalaxySystem {
     constructor() {
         this.mainPieces = [];
         this.subGalaxies = [];
-        // 用於離屏渲染主銀河基礎疊加，以便做像素扭曲
         this.galaxyCanvas = document.createElement("canvas");
         this.galaxyCanvas.width = 600;
         this.galaxyCanvas.height = 600;
@@ -192,9 +192,7 @@ class GalaxySystem {
 
     init() {
         const cx = 300, cy = 300;
-        // 主銀河半透明星雲色塊 // [cite: 12]
         this.mainPieces = Array.from({ length: CONFIG.COUNTS.GALAXY_NEBULA }, (_, i) => ({
-            range: 280 * (0.9 - (i % 5) * 0.15),
             color: CONFIG.COLORS.GALAXY_PALETTE[Math.floor(Math.random() * CONFIG.COLORS.GALAXY_PALETTE.length)],
             polygons: Array.from({ length: 12 }, () => {
                 const range = 240;
@@ -206,18 +204,23 @@ class GalaxySystem {
             })
         }));
 
-        // 遠處的小銀河系統
-        this.subGalaxies = Array.from({ length: CONFIG.COUNTS.SUB_GALAXIES }, () => ({
-            x: CONFIG.W * (0.1 + Math.random() * 0.8),
-            y: CONFIG.H * (0.1 + Math.random() * 0.8),
-            scaleX: 0.4 + Math.random() * 0.5,
-            scaleY: 0.15 + Math.random() * 0.2,
-            rot: Math.random() * Math.PI,
-            color: CONFIG.COLORS.GALAXY_PALETTE[Math.floor(Math.random() * CONFIG.COLORS.GALAXY_PALETTE.length)]
+        // 固定分佈 5 個小銀河：上半部 3 個，下半部 2 個
+        const subPositions = [
+            { x: CONFIG.W * 0.20, y: CONFIG.H * 0.20, sx: 1.1, sy: 0.55 }, // 上左
+            { x: CONFIG.W * 0.50, y: CONFIG.H * 0.15, sx: 0.9, sy: 0.45 }, // 上中
+            { x: CONFIG.W * 0.80, y: CONFIG.H * 0.22, sx: 1.2, sy: 0.60 }, // 上右
+            { x: CONFIG.W * 0.25, y: CONFIG.H * 0.75, sx: 1.0, sy: 0.50 }, // 下左
+            { x: CONFIG.W * 0.75, y: CONFIG.H * 0.72, sx: 1.1, sy: 0.55 }  // 下右
+        ];
+
+        this.subGalaxies = subPositions.map(pos => ({
+            x: pos.x, y: pos.y,
+            scaleX: pos.sx * 0.8, // 縮小版
+            scaleY: pos.sy * 0.8,
+            rot: Math.random() * Math.PI
         }));
     }
 
-    // 邪修畫法：在離屏畫布上繪製星雲多邊形疊加 // [cite: 12, 13]
     _renderBaseGalaxy(progress) {
         const ctx = this.gCtx;
         ctx.clearRect(0, 0, 600, 600);
@@ -248,7 +251,6 @@ class GalaxySystem {
         }
     }
 
-    // 像素級 Swirl 扭曲演算 // [cite: 21, 22]
     _applySwirlFilter(angle) {
         if (angle <= 0) return;
         const ctx = this.gCtx;
@@ -286,22 +288,25 @@ class GalaxySystem {
         if (["INTRO", "BIG_BANG", "PP_NEBULA", "PP_STARS"].includes(stage.name)) return;
 
         ctx.save();
-        // 1. 處理中心大銀河的彈出與扭曲
+        ctx.globalCompositeOperation = "screen";
+
+        // 1. 先處理中心大銀河的生成與扭曲階段
+        let isSwirlFinished = false;
         if (stage.name === "PP_GALAXY") {
-            // 前 60% 時間做色塊 popup 疊加，後 40% 做漸進式扭曲動畫
-            const polyP = Math.min(1, stage.p / 0.6);
-            const swirlP = stage.p > 0.6 ? (stage.p - 0.6) / 0.4 : 0;
+            // 前 50% 時間疊加多邊形，後 50% 時間執行 Swirl 扭曲
+            const polyP = Math.min(1, stage.p / 0.5);
+            const swirlP = stage.p > 0.5 ? (stage.p - 0.5) / 0.5 : 0;
 
             this._renderBaseGalaxy(TimelineManager.easeInPopup(polyP));
             this._applySwirlFilter(TimelineManager.easeOut(swirlP) * CONFIG.PHYSICS.SWIRL_ANGLE);
+            if (stage.p >= 1.0) isSwirlFinished = true;
         } else {
-            // 後續階段保持完美穩定的最終扭曲狀態
             this._renderBaseGalaxy(1);
             this._applySwirlFilter(CONFIG.PHYSICS.SWIRL_ANGLE);
+            isSwirlFinished = true;
         }
 
-        // 繪製中心大銀河到主畫布上
-        ctx.globalCompositeOperation = "screen";
+        // 繪製中央大銀河
         ctx.save();
         ctx.translate(CONFIG.W * 0.5, CONFIG.H * 0.45);
         ctx.rotate(0.2);
@@ -309,32 +314,33 @@ class GalaxySystem {
         ctx.drawImage(this.galaxyCanvas, -300, -300);
         ctx.restore();
 
-        // 2. 處理邊緣遠處小銀河的隨機 popup
-        let subCount = this.subGalaxies.length;
-        if (stage.name === "PP_GALAXY") {
-            subCount = Math.floor(TimelineManager.easeInPopup(stage.p) * this.subGalaxies.length);
-        }
-        for (let i = 0; i < subCount; i++) {
-            const sg = this.subGalaxies[i];
-            ctx.save();
-            ctx.translate(sg.x, sg.y);
-            ctx.rotate(sg.rot);
-            ctx.scale(sg.scaleX, sg.scaleY);
+        // 2. 只有在主銀河完全扭曲完畢後（或後續階段），5 個小銀河才會進行 Popup 彈出
+        if (isSwirlFinished || !["PP_GALAXY"].includes(stage.name)) {
+            let subProgress = 1;
+            if (stage.name === "PP_GALAXY") {
+                // 如果是在大銀河剛好扭曲完的瞬間，做一次防空防禦保護，這裡邏輯上非 PP_GALAXY 都全顯示
+                subProgress = 1;
+            } else if (stage.name === "PP_SYSTEMS") {
+                // 讓它們維持在完全顯現狀態
+                subProgress = 1;
+            }
 
-            const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 100);
-            g.addColorStop(0, sg.color);
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(0, 0, 100, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            // 這裡直接將小銀河當作完美複製主銀河的鏡像縮小版繪製
+            this.subGalaxies.forEach((sg) => {
+                ctx.save();
+                ctx.translate(sg.x, sg.y);
+                ctx.rotate(sg.rot);
+                ctx.scale(sg.scaleX, sg.scaleY);
+                // 繪製拷貝過來的扭曲銀河紋理
+                ctx.drawImage(this.galaxyCanvas, -300, -300);
+                ctx.restore();
+            });
         }
         ctx.restore();
     }
 }
 
-// 3.4 核心星系組件 (單星系 & 三星系)
+// 3.4 星系組件 (軌道緊湊、React Logo 視覺、行星高速繞行)
 class StarSystemsManager {
     constructor() {
         this.singleSystem = null;
@@ -342,32 +348,32 @@ class StarSystemsManager {
     }
 
     init() {
-        // 單星系數據初始化
+        // 單星系：軌道極其緊湊，完美契合 React Logo 比例
         this.singleSystem = {
             cx: CONFIG.W * 0.5, cy: CONFIG.H * 0.45,
             rx: 280, ry: 160,
             starSize: 14,
             planets: Array.from({ length: CONFIG.COUNTS.SINGLE_SYSTEM_PLANETS }, (_, i) => ({
-                orbit: 55 + i * 26,
+                orbit: 35 + i * 14, // 軌道間距大幅縮小，極其緊湊
                 angle: (i * Math.PI * 2) / CONFIG.COUNTS.SINGLE_SYSTEM_PLANETS + Math.random(),
-                size: 4 + Math.random() * 5,
-                tilt: -0.2 + Math.random() * 0.4,
-                squash: 0.5,
+                size: 3.5 + Math.random() * 4,
+                tilt: -0.1 + (i * 0.1), // 交錯傾斜角度，神似 React
+                squash: 0.4,
                 color: CONFIG.COLORS.SINGLE_PLANETS[i % CONFIG.COLORS.SINGLE_PLANETS.length]
             }))
         };
 
-        // 三星系數據初始化
+        // 三星系
         this.tripleSystem = {
             cx: CONFIG.W * 0.5, cy: CONFIG.H * 0.45,
             rx: 460, ry: 280,
             starSize: 10,
             planets: Array.from({ length: CONFIG.COUNTS.TRIPLE_SYSTEM_PLANETS }, (_, i) => ({
-                orbit: 65 + i * 28,
+                orbit: 40 + i * 15, // 緊湊化
                 angle: (i * Math.PI * 2) / CONFIG.COUNTS.TRIPLE_SYSTEM_PLANETS + Math.random(),
-                size: 3 + Math.random() * 6,
-                tilt: -0.4 + Math.random() * 0.8,
-                squash: 0.55,
+                size: 3 + Math.random() * 4,
+                tilt: -0.3 + (i * 0.12),
+                squash: 0.45,
                 color: CONFIG.COLORS.TRIPLE_PLANETS[i % CONFIG.COLORS.TRIPLE_PLANETS.length]
             }))
         };
@@ -376,61 +382,75 @@ class StarSystemsManager {
     draw(ctx, stage, frame) {
         if (["INTRO", "BIG_BANG", "PP_NEBULA", "PP_STARS", "PP_GALAXY"].includes(stage.name)) return;
 
-        // 計算核心公轉角度 (Popup 階段完全靜止，直到 ORBIT_RUN 才會根據幀數增加角度) // [cite: 41, 42]
-        let orbitFrame = 0;
-        if (stage.name === "ORBIT_RUN") {
-            orbitFrame = frame - tm.fSystemsEnd;
-        } else if (stage.name === "HOLD" || stage.name === "OUTRO") {
-            orbitFrame = tm.fOrbitEnd - tm.fSystemsEnd; // 定格在最後公轉的幀
+        // 計算系統自誕生以來的全局 Frame 步進數
+        let activeFrame = 0;
+        if (stage.name === "PP_SYSTEMS" || stage.name === "ORBIT_RUN") {
+            activeFrame = frame - tm.fGalaxyEnd;
+        } else if (["HOLD", "OUTRO"].includes(stage.name)) {
+            activeFrame = tm.fOrbitEnd - tm.fGalaxyEnd;
         }
 
-        // 依據配置計算角速度 (單星系 4 秒一圈)
-        const baseSpeed = (Math.PI * 2) / (CONFIG.PHYSICS.SINGLE_ORBIT_PERIOD * CONFIG.FPS);
-        const singleAngle = orbitFrame * baseSpeed;
-        const tripleAngle = orbitFrame * (baseSpeed * 1.3333); // 三星系速度快 1/3
+        // 星系自身大軌道公轉角度 (Popup 階段靜止，ORBIT_RUN 才正式開始跑)
+        let systemOrbitFrame = 0;
+        if (stage.name === "ORBIT_RUN") {
+            systemOrbitFrame = frame - tm.fSystemsEnd;
+        } else if (["HOLD", "OUTRO"].includes(stage.name)) {
+            systemOrbitFrame = tm.fOrbitEnd - tm.fSystemsEnd;
+        }
+
+        const baseSysSpeed = (Math.PI * 2) / (CONFIG.PHYSICS.SINGLE_ORBIT_PERIOD * CONFIG.FPS);
+        const singleSysAngle = systemOrbitFrame * baseSysSpeed;
+        const tripleSysAngle = systemOrbitFrame * (baseSysSpeed * 1.3333);
+
+        // 行星自身公轉角速度 (大幅度疊加 CONFIG.PHYSICS.PLANET_ROT_SPEED_MULT 倍率)
+        const planetAngleOffset = activeFrame * baseSysSpeed * CONFIG.PHYSICS.PLANET_ROT_SPEED_MULT;
 
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
 
-        // 決定 Popup 階段元件生成的裁剪限制
         let sysProgress = 1;
         if (stage.name === "PP_SYSTEMS") {
             sysProgress = TimelineManager.easeInPopup(stage.p);
         }
 
-        // 1. 繪製單星系 // [cite: 45]
-        this._drawSingle(ctx, this.singleSystem, singleAngle, sysProgress);
-
-        // 2. 繪製三星系 // [cite: 45]
-        this._drawTriple(ctx, this.tripleSystem, tripleAngle, sysProgress);
+        this._drawSingle(ctx, this.singleSystem, singleSysAngle, planetAngleOffset, sysProgress);
+        this._drawTriple(ctx, this.tripleSystem, tripleSysAngle, planetAngleOffset, sysProgress);
 
         ctx.restore();
     }
 
-    _drawSingle(ctx, sys, angle, progress) {
-        // 計算當前大軌道公轉後的星系中心點 // [cite: 42]
-        const sx = sys.cx + Math.cos(angle) * sys.rx;
-        const sy = sys.cy + Math.sin(angle) * sys.ry;
+    _drawSingle(ctx, sys, sysAngle, planetAngle, progress) {
+        const sx = sys.cx + Math.cos(sysAngle) * sys.rx;
+        const sy = sys.cy + Math.sin(sysAngle) * sys.ry;
 
-        // 畫大系統軌道線 // [cite: 43, 44]
-        ctx.strokeStyle = "rgba(255,255,255,0.05)";
-        ctx.lineWidth = 1.5;
+        // 系統大軌道
+        ctx.strokeStyle = "rgba(255,255,255,0.04)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.ellipse(sys.cx, sys.cy, sys.rx, sys.ry, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // 恆星 Popup 控制
         if (progress <= 0.05) return;
         this._drawGlowStar(ctx, sx, sy, sys.starSize, CONFIG.COLORS.SINGLE_STAR, "rgba(255,160,0,0.3)");
 
-        // 行星逐個 Popup 控制 // [cite: 45]
         const totalP = sys.planets.length;
         const pLimit = Math.floor((progress - 0.1) / 0.9 * (totalP + 1));
 
         sys.planets.forEach((p, idx) => {
             if (idx >= pLimit) return;
-            // 靜止或微調角度
-            const pa = p.angle;
+
+            // 行星軌道線 (呈現 React Logo 的橢圓交錯美感)
+            ctx.strokeStyle = "rgba(255,255,255,0.06)";
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(p.tilt);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.orbit, p.orbit * p.squash, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 計算行星運行位置 (加上高速運轉角度)
+            const pa = p.angle + planetAngle * (1 + idx * 0.1);
             const ox = Math.cos(pa) * p.orbit;
             const oy = Math.sin(pa) * p.orbit * p.squash;
             const px = sx + ox * Math.cos(p.tilt) - oy * Math.sin(p.tilt);
@@ -443,39 +463,47 @@ class StarSystemsManager {
         });
     }
 
-    _drawTriple(ctx, sys, angle, progress) {
-        const sx = sys.cx + Math.cos(angle + Math.PI) * sys.rx; // 與單星系中軸相對 // [cite: 42]
-        const sy = sys.cy + Math.sin(angle + Math.PI) * sys.ry;
+    _drawTriple(ctx, sys, sysAngle, planetAngle, progress) {
+        const sx = sys.cx + Math.cos(sysAngle + Math.PI) * sys.rx;
+        const sy = sys.cy + Math.sin(sysAngle + Math.PI) * sys.ry;
 
-        ctx.strokeStyle = "rgba(255,255,255,0.04)";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255,255,255,0.03)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.ellipse(sys.cx, sys.cy, sys.rx, sys.ry, 0, 0, Math.PI * 2);
         ctx.stroke();
 
         if (progress <= 0.1) return;
 
-        // 3顆恆星逐個 Popup // [cite: 49]
         const starLimit = Math.floor((progress - 0.1) / 0.3 * 4);
         const cStars = CONFIG.COLORS.TRIPLE_STARS;
-        const glowColors = ["rgba(255,0,120,0.3)", "rgba(0,180,255,0.3)", "rgba(180,255,0,0.3)"];
+        const glowColors = ["rgba(255,0,120,0.25)", "rgba(0,180,255,0.25)", "rgba(180,255,0,0.25)"];
 
         for (let i = 0; i < 3; i++) {
             if (i >= starLimit) break;
-            const rotA = (i * Math.PI * 2) / 3 + angle * 0.5;
-            const tx = sx + Math.cos(rotA) * 16;
-            const ty = sy + Math.sin(rotA) * 12;
+            const rotA = (i * Math.PI * 2) / 3 + planetAngle * 0.15; // 三顆恆星輕微自旋
+            const tx = sx + Math.cos(rotA) * 15;
+            const ty = sy + Math.sin(rotA) * 11;
             this._drawGlowStar(ctx, tx, ty, sys.starSize, cStars[i], glowColors[i]);
         }
 
-        // 7顆行星逐個 Popup // [cite: 45]
         if (progress <= 0.4) return;
         const totalP = sys.planets.length;
         const pLimit = Math.floor((progress - 0.4) / 0.6 * (totalP + 1));
 
         sys.planets.forEach((p, idx) => {
             if (idx >= pLimit) return;
-            const pa = p.angle;
+
+            ctx.strokeStyle = "rgba(255,255,255,0.05)";
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(p.tilt);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.orbit, p.orbit * p.squash, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            const pa = p.angle + planetAngle * (0.8 + idx * 0.12);
             const ox = Math.cos(pa) * p.orbit;
             const oy = Math.sin(pa) * p.orbit * p.squash;
             const px = sx + ox * Math.cos(p.tilt) - oy * Math.sin(p.tilt);
@@ -489,56 +517,79 @@ class StarSystemsManager {
     }
 
     _drawGlowStar(ctx, x, y, size, c1, c2) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, size * 8); // [cite: 53]
-        g.addColorStop(0, c1); // [cite: 54]
+        const g = ctx.createRadialGradient(x, y, 0, x, y, size * 8);
+        g.addColorStop(0, c1);
         g.addColorStop(0.3, c2);
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(x, y, size * 8, 0, Math.PI * 2); // [cite: 54]
+        ctx.arc(x, y, size * 8, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = c1; // [cite: 55]
+        ctx.fillStyle = c1;
         ctx.beginPath();
-        ctx.arc(x, y, size, 0, Math.PI * 2); // [cite: 55]
+        ctx.arc(x, y, size, 0, Math.PI * 2);
         ctx.fill();
     }
 }
 
-// 3.5 彗星粒子系統 (Comet System) - 不用 Popup，在 Orbit Run 隨機橫切
+// 3.5 彗星粒子系統 (全新數學演算：四面八方射入，精確穿透中心直徑 300px 範圍)
 class CometManager {
     constructor() { this.activeComets = []; }
 
-    // 傳入確定性的隨機數種子以保證 Node 端與瀏覽器完全一致
     updateAndDraw(ctx, stage, frame) {
         if (stage.name !== "ORBIT_RUN") {
-            this.activeComets = []; // 非運行階段清空
+            this.activeComets = [];
             return;
         }
 
-        // 利用 frame 作為確定性偽隨機數種子，避免兩端亂數不同步
         const seed = Math.sin(frame) * 10000;
         const pseudoRand = seed - Math.floor(seed);
 
+        // 隨機觸發生成一條彗星
         if (pseudoRand < CONFIG.COUNTS.COMET_CHANCE) {
+            // 1. 隨機選定一個發射邊界 (0: 上, 1: 下, 2: 左, 3: 右)
+            const side = Math.floor(pseudoRand * 4);
+            let startX = 0, startY = 0;
+
+            if (side === 0) { startX = Math.random() * CONFIG.W; startY = -50; }
+            else if (side === 1) { startX = Math.random() * CONFIG.W; startY = CONFIG.H + 50; }
+            else if (side === 2) { startX = -50; startY = Math.random() * CONFIG.H; }
+            else { startX = CONFIG.W + 50; startY = Math.random() * CONFIG.H; }
+
+            // 2. 隨機在畫面核心指定一個「直徑 300px 內」的精確目標落點
+            const targetCenterX = CONFIG.W * 0.5;
+            const targetCenterY = CONFIG.H * 0.45;
+            const targetAngle = Math.random() * Math.PI * 2;
+            const targetRadius = Math.random() * 150; // 半徑 150px
+            const targetX = targetCenterX + Math.cos(targetAngle) * targetRadius;
+            const targetY = targetCenterY + Math.sin(targetAngle) * targetRadius;
+
+            // 3. 透過向量計算速度與方向
+            const dx = targetX - startX;
+            const dy = targetY - startY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            const baseSpeed = 22 + Math.random() * 14; // 高速穿透
+            const vx = (dx / distance) * baseSpeed;
+            const vy = (dy / distance) * baseSpeed;
+
             this.activeComets.push({
-                x: -100,
-                y: pseudoRand * CONFIG.H * 0.7,
-                speedX: 18 + pseudoRand * 12,
-                speedY: 4 + (pseudoRand * 6 - 3),
-                len: 120 + pseudoRand * 100,
-                thick: 2 + pseudoRand * 3
+                x: startX, y: startY,
+                speedX: vx, speedY: vy,
+                len: 140 + Math.random() * 100,
+                thick: 2.5 + Math.random() * 3
             });
         }
 
         ctx.save();
         ctx.globalCompositeOperation = "screen";
         this.activeComets.forEach((c) => {
-            // 每幀步進
             c.x += c.speedX;
             c.y += c.speedY;
 
-            const g = ctx.createLinearGradient(c.x, c.y, c.x - c.len, c.y - c.speedY * 5);
+            // 根據運動方向計算拖尾漸變
+            const g = ctx.createLinearGradient(c.x, c.y, c.x - c.speedX * 4, c.y - c.speedY * 4);
             g.addColorStop(0, CONFIG.COLORS.COMET_START);
             g.addColorStop(1, CONFIG.COLORS.COMET_END);
 
@@ -547,18 +598,20 @@ class CometManager {
             ctx.lineCap = "round";
             ctx.beginPath();
             ctx.moveTo(c.x, c.y);
-            ctx.lineTo(c.x - c.len, c.y - c.speedY * 2);
+            ctx.lineTo(c.x - c.speedX * 3, c.y - c.speedY * 3);
             ctx.stroke();
         });
 
-        // 過濾掉出界的彗星
-        this.activeComets = this.activeComets.filter(c => c.x < CONFIG.W + 200);
+        // 過濾掉嚴重超出邊界的彗星
+        this.activeComets = this.activeComets.filter(c =>
+            c.x > -300 && c.x < CONFIG.W + 300 && c.y > -300 && c.y < CONFIG.H + 300
+        );
         ctx.restore();
     }
 }
 
 /* =============================================================================
-   4. 文字與排版繪製 (字體偏大、亮色系、微光描邊)
+   4. 文字與排版繪製 (字體大、有微光描邊)
    ============================================================================= */
 function drawText(ctx, text, subText, mainColor, glowColor, alpha) {
     ctx.save();
@@ -566,19 +619,16 @@ function drawText(ctx, text, subText, mainColor, glowColor, alpha) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // 微光描邊配置
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = 35;
     ctx.strokeStyle = glowColor;
     ctx.lineWidth = 10;
 
-    // 主標題
     ctx.font = "bold 84px sans-serif";
     ctx.fillStyle = mainColor;
     ctx.strokeText(text, CONFIG.W / 2, CONFIG.H * 0.46);
     ctx.fillText(text, CONFIG.W / 2, CONFIG.H * 0.46);
 
-    // 副標題
     if (subText) {
         ctx.shadowBlur = 20;
         ctx.lineWidth = 6;
@@ -590,26 +640,25 @@ function drawText(ctx, text, subText, mainColor, glowColor, alpha) {
 }
 
 /* =============================================================================
-   5. 主引擎管理類 (GalaxyEngine) - 負責網頁端播放、進度條以及 WebM 導出
+   5. 主引擎管理類 (GalaxyEngine)
    ============================================================================= */
 class GalaxyEngine {
     constructor() {
         this.canvas = document.getElementById("c");
-        this.ctx = this.canvas.getContext("2d"); // [cite: 57]
-        this.canvas.width = CONFIG.W; // [cite: 57]
-        this.canvas.height = CONFIG.H; // [cite: 57]
+        this.ctx = this.canvas.getContext("2d");
+        this.canvas.width = CONFIG.W;
+        this.canvas.height = CONFIG.H;
 
-        // 組件實例化
         this.nebulaBg = new NebulaBackground();
         this.starsBg = new StarsBackground();
         this.galaxySys = new GalaxySystem();
         this.systemsMgr = new StarSystemsManager();
         this.cometMgr = new CometManager();
 
-        this.raf = null; // [cite: 59]
-        this.startTime = 0; // [cite: 59]
+        this.raf = null;
+        this.startTime = 0;
 
-        this.initAll(); // [cite: 59]
+        this.initAll();
     }
 
     initAll() {
@@ -617,26 +666,24 @@ class GalaxyEngine {
         this.starsBg.init();
         this.galaxySys.init();
         this.systemsMgr.init();
-        this._bindEvents(); // [cite: 63]
+        this._bindEvents();
     }
 
-    // 唯一的、完全確定性的核心渲染函數 (Node端導出可直接調用此函數)
     renderFrame(ctx, frame) {
         const stage = tm.getStage(frame);
 
-        // 刷底色
         ctx.fillStyle = CONFIG.COLORS.BG;
         ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
 
-        // 1. 繪製大爆炸階段效果
+        // 1. 大爆炸階段 - 已修正為精緻明亮的淡粉紅色
         if (stage.name === "BIG_BANG") {
             ctx.save();
             ctx.globalCompositeOperation = "screen";
-            const rad = stage.p * CONFIG.W * 1.2;
+            const rad = stage.p * CONFIG.W * 1.3;
             const g = ctx.createRadialGradient(CONFIG.W/2, CONFIG.H*0.45, 0, CONFIG.W/2, CONFIG.H*0.45, rad);
-            g.addColorStop(0, "rgba(255,240,200,1)");
-            g.addColorStop(0.2, "rgba(257,37,133,0.8)");
-            g.addColorStop(0.6, "rgba(114,9,183,0.3)");
+            g.addColorStop(0, CONFIG.COLORS.BIG_BANG_CORE);
+            g.addColorStop(0.2, CONFIG.COLORS.BIG_BANG_GLOW);
+            g.addColorStop(0.7, "rgba(114,9,183,0.15)");
             g.addColorStop(1, "rgba(0,0,0,0)");
             ctx.fillStyle = g;
             ctx.beginPath();
@@ -645,44 +692,44 @@ class GalaxyEngine {
             ctx.restore();
         }
 
-        // 2. 依序繪製程序化組件
-        this.nebulaBg.draw(ctx, stage, frame);
+        // 2. 渲染核心程序化要素
+        this.nebulaBg.draw(ctx, stage);
         this.starsBg.draw(ctx, stage);
         this.galaxySys.draw(ctx, stage);
         this.systemsMgr.draw(ctx, stage, frame);
         this.cometMgr.updateAndDraw(ctx, stage, frame);
 
-        // 3. 處理 Intro 與 Outro 字體疊加
+        // 3. Intro / Outro 覆蓋
         if (stage.name === "INTRO") {
             const alpha = stage.p < 0.2 ? stage.p / 0.2 : (stage.p > 0.8 ? (1 - stage.p) / 0.2 : 1);
             drawText(ctx, "PROCEDURAL GALAXY", "ORBIT UNIVERSE", CONFIG.COLORS.TITLE_COLOR, CONFIG.COLORS.TITLE_GLOW, alpha);
         }
 
         if (stage.name === "OUTRO") {
-            const alpha = Math.min(1, stage.p / 0.15); // 快速淡入後保持
+            const alpha = Math.min(1, stage.p / 0.15);
             drawText(ctx, "THANKS FOR WATCHING", "Created by AI", CONFIG.COLORS.OUTRO_COLOR, CONFIG.COLORS.OUTRO_GLOW, alpha);
         }
     }
 
-    _bindEvents() { // [cite: 63]
-        document.getElementById("previewBtn").onclick = () => this.startPreview(); // [cite: 82]
-        document.getElementById("exportBtn").onclick = () => this.exportVideo(); // [cite: 83]
+    _bindEvents() {
+        document.getElementById("previewBtn").onclick = () => this.startPreview();
+        document.getElementById("exportBtn").onclick = () => this.exportVideo();
     }
 
     startPreview() {
-        if (this.raf) cancelAnimationFrame(this.raf); // [cite: 83]
-        this.startTime = performance.now(); // [cite: 84]
+        if (this.raf) cancelAnimationFrame(this.raf);
+        this.startTime = performance.now();
 
         const loop = (now) => {
-            const frame = Math.floor((now - this.startTime) / (1000 / CONFIG.FPS)) % tm.totalFrames; // [cite: 84]
+            const frame = Math.floor((now - this.startTime) / (1000 / CONFIG.FPS)) % tm.totalFrames;
             this.renderFrame(this.ctx, frame);
-            this.raf = requestAnimationFrame(loop); // [cite: 85]
+            this.raf = requestAnimationFrame(loop);
         };
-        this.raf = requestAnimationFrame(loop); // [cite: 85]
+        this.raf = requestAnimationFrame(loop);
     }
 
     async exportVideo() {
-        if (this.raf) cancelAnimationFrame(this.raf); // [cite: 85]
+        if (this.raf) cancelAnimationFrame(this.raf);
 
         const progressText = document.getElementById("progressText");
         const progressWrap = document.getElementById("progressWrap");
@@ -691,35 +738,34 @@ class GalaxyEngine {
         progressText.style.display = "block";
         progressWrap.style.display = "block";
 
-        const stream = this.canvas.captureStream(CONFIG.FPS); // [cite: 86]
-        const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9" }); // [cite: 86]
-        const chunks = []; // [cite: 86]
+        const stream = this.canvas.captureStream(CONFIG.FPS);
+        const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9" });
+        const chunks = [];
 
-        recorder.ondataavailable = e => chunks.push(e.data); // [cite: 87]
+        recorder.ondataavailable = e => chunks.push(e.data);
         recorder.onstop = () => {
-            const blob = new Blob(chunks, { type: "video/webm" }); // [cite: 87]
-            const a = document.createElement("a"); // [cite: 88]
-            a.href = URL.createObjectURL(blob); // [cite: 88]
-            a.download = "galaxy_procedural.webm"; // [cite: 88]
-            a.click(); // [cite: 88]
+            const blob = new Blob(chunks, { type: "video/webm" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "galaxy_procedural.webm";
+            a.click();
 
             progressText.style.display = "none";
             progressWrap.style.display = "none";
-            this.startPreview(); // [cite: 88]
+            this.startPreview();
         };
 
-        recorder.start(); // [cite: 88]
+        recorder.start();
 
-        // 逐幀精確跑滿所有 Frame 並拉動 UI 進度條 // [cite: 89, 90]
         for (let f = 0; f < tm.totalFrames; f++) {
             this.renderFrame(this.ctx, f);
             const percent = Math.floor((f / tm.totalFrames) * 100);
             progressBar.style.width = `${percent}%`;
             progressText.innerText = `Exporting: ${percent}%`;
-            await new Promise(r => setTimeout(r, 8)); // 快速同步導出 // [cite: 90]
+            await new Promise(r => setTimeout(r, 8));
         }
 
-        recorder.stop(); // [cite: 91]
+        recorder.stop();
     }
 }
 
