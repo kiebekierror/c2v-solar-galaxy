@@ -1,5 +1,5 @@
 /* =============================================================================
-   1. 全局配置中心 (CONFIG) - 行星軌道更緊湊、參數皆可配置
+   1. 全局配置中心 (CONFIG) - 軌道超收窄、殘影與速度完美配置化
    ============================================================================= */
 export const CONFIG = {
     W: 1080,
@@ -13,8 +13,8 @@ export const CONFIG = {
         POPUP_NEBULA: 2.0,
         POPUP_STARS: 1.5,
         POPUP_GALAXY: 4.0,
-        POPUP_SYSTEMS: 3.0,  // 星系彈出階段 (此時恆星行星皆靜止)
-        ORBIT_RUN: 6.0,      // 星系與行星同時、同步啟動全速公轉
+        POPUP_SYSTEMS: 3.0,  // 星系彈出階段 (恆星行星皆保持靜止)
+        ORBIT_RUN: 6.0,      // 恆星、行星、軌跡殘影完全同步、同時啟動飛速運轉
         HOLD: 0.5,
         OUTRO: 2.0
     },
@@ -25,21 +25,21 @@ export const CONFIG = {
         STARS_BG: 250,
         GALAXY_NEBULA: 15,
         SUB_GALAXIES: 5,
-        SINGLE_SYSTEM_PLANETS: 6,  // 平均分配到 3 條 React 軌道
-        TRIPLE_SYSTEM_PLANETS: 6,  // 平均分配到 3 條 React 軌道
+        SINGLE_SYSTEM_PLANETS: 4,
+        TRIPLE_SYSTEM_PLANETS: 3,
         MAX_SIMULTANEOUS_COMETS: 2
     },
 
-    // 可配置運動學參數 (新增行星速度與拖影長度)
+    // 終極可配置運動學參數
     PHYSICS: {
-        SINGLE_ORBIT_PERIOD: 4.0,  // 單星系公轉一圈耗時 (4秒)
-        PLANET_BASE_RATIO: 4.5,    // 行星公轉相對於星系大軌道公轉的固定基礎速度比例
-        PLANET_SPEED_SCALE: 1.8,   // 【新參數】進一步調快行星公轉的速度增益倍率 (更飛速)
-        PLANET_TAIL_LENGTH: 4.0,   // 【新參數】行星移動拖影的長度 (單位：像素)
+        SINGLE_ORBIT_PERIOD: 4.0,   // 單星系公轉一圈耗時 (4秒)
+        PLANET_BASE_RATIO: 4.5,     // 行星公轉相對於星系大軌道的固定基礎速度比例
+        PLANET_SPEED_SCALE: 2.2,    // 【配置參數】行星公轉的速度增益倍率（數值越大越飛速）
+        PLANET_TAIL_LENGTH: 6,      // 【配置參數】行星運動軌跡殘影的歷史節點長度（1像素粗，長度可調）
         SWIRL_ANGLE: 7.0
     },
 
-    // 顏色搭配 - 彗星全面換用極高飽和度亮色系
+    // 顏色搭配 - 彗星高飽和度純亮色系
     COLORS: {
         BG: "#02030a",
         TITLE_COLOR: "#00f5d4",
@@ -59,12 +59,12 @@ export const CONFIG = {
         TRIPLE_STARS: ["#ff007f", "#00bfff", "#ccff00"],
         TRIPLE_PLANETS: ["#ff9f1c", "#ffbf69", "#cbf3f0", "#2ec4b6", "#e71d36", "#ff99c8"],
 
-        // 【優化】精心挑選的 100% 全亮色系彗星調色盤 (即使尾部也是明亮螢光色)
+        // 100% 全亮色系彗星調色盤
         COMET_PALETTE: [
-            { start: "#ffffff", end: "#00f5d4" }, // 純白 -> 亮翠綠
-            { start: "#00f5d4", end: "#4cc9f0" }, // 亮翠綠 -> 極光藍
-            { start: "#f72585", end: "#ff595e" }, // 霓虹粉 -> 鮮紅
-            { start: "#ffca3a", end: "#ffaa00" }  // 琥珀金 -> 亮橙
+            { start: "#ffffff", end: "#00f5d4" },
+            { start: "#00f5d4", end: "#4cc9f0" },
+            { start: "#f72585", end: "#ff595e" },
+            { start: "#ffca3a", end: "#ffaa00" }
         ]
     }
 };
@@ -325,7 +325,7 @@ class GalaxySystem {
     }
 }
 
-// 3.4 星系組件 (修正時間軸使行星與恆星完全同步公轉、收窄軌道、新增可配置1px粗高速向量拉絲拖影)
+// 3.4 星系與行星軌跡殘影組件 (完全同步、精確運動軌跡細絲拉絲)
 class StarSystemsManager {
     constructor() {
         this.singleSystem = null;
@@ -335,7 +335,7 @@ class StarSystemsManager {
     init() {
         const reactTilts = [0, Math.PI / 3, (Math.PI / 3) * 2];
 
-        // 單星系 - 【優化】收窄軌道尺寸，使其結構更加緊密精緻
+        // 單星系 - 進一步收窄長短軸，完美還原精緻緊實的 React 交叉軌道
         this.singleSystem = {
             cx: CONFIG.W * 0.5, cy: CONFIG.H * 0.45,
             rx: 280, ry: 160,
@@ -343,18 +343,19 @@ class StarSystemsManager {
             planets: Array.from({ length: CONFIG.COUNTS.SINGLE_SYSTEM_PLANETS }, (_, i) => {
                 const tiltAngle = reactTilts[i % 3];
                 return {
-                    orbitA: 75 + Math.floor(i / 3) * 20, // 收窄長軸
-                    orbitB: 28 + Math.floor(i / 3) * 8,  // 收窄短軸，保持極高還原度的 React Logo
+                    orbitA: 75 + Math.floor(i / 3) * 20,
+                    orbitB: 28 + Math.floor(i / 3) * 8,
                     angleOffset: Math.random() * Math.PI * 2,
-                    speedDeviation: 0.8 + Math.random() * 0.4, // 各自的速度偏差
+                    speedDeviation: 0.8 + Math.random() * 0.4,
                     size: 3.5 + Math.random() * 3,
                     tilt: tiltAngle,
-                    color: CONFIG.COLORS.SINGLE_PLANETS[i % CONFIG.COLORS.SINGLE_PLANETS.length]
+                    color: CONFIG.COLORS.SINGLE_PLANETS[i % CONFIG.COLORS.SINGLE_PLANETS.length],
+                    history: [] // 用於存儲真實的物理路徑殘影軌跡
                 };
             })
         };
 
-        // 三星系 - 【優化】同步收窄軌道尺寸
+        // 三星系
         this.tripleSystem = {
             cx: CONFIG.W * 0.5, cy: CONFIG.H * 0.45,
             rx: 460, ry: 280,
@@ -368,7 +369,8 @@ class StarSystemsManager {
                     speedDeviation: 0.75 + Math.random() * 0.5,
                     size: 3 + Math.random() * 3,
                     tilt: tiltAngle,
-                    color: CONFIG.COLORS.TRIPLE_PLANETS[i % CONFIG.COLORS.TRIPLE_PLANETS.length]
+                    color: CONFIG.COLORS.TRIPLE_PLANETS[i % CONFIG.COLORS.TRIPLE_PLANETS.length],
+                    history: [] // 用於存儲真實的物理路徑殘影軌跡
                 };
             })
         };
@@ -377,8 +379,7 @@ class StarSystemsManager {
     draw(ctx, stage, frame) {
         if (["INTRO", "BIG_BANG", "PP_NEBULA", "PP_STARS", "PP_GALAXY"].includes(stage.name)) return;
 
-        // 【修正核心邏輯】星系中心大公轉、恆星互繞、行星公轉的發生時間軸「完全同步綁定」
-        // 只有進入 ORBIT_RUN 階段時，systemOrbitFrame 才會開始步進增加。在 PP_SYSTEMS 彈出階段完全為 0 (靜止彈出)
+        // 【時間軸完全同步】大軌道、核心恆星、行星公轉均在 ORBIT_RUN 啟動瞬間才開始向前計算
         let systemOrbitFrame = 0;
         if (stage.name === "ORBIT_RUN") {
             systemOrbitFrame = frame - tm.fSystemsEnd;
@@ -386,7 +387,6 @@ class StarSystemsManager {
             systemOrbitFrame = tm.fOrbitEnd - tm.fSystemsEnd;
         }
 
-        // 基礎大軌道公轉角速度
         const baseSysSpeed = (Math.PI * 2) / (CONFIG.PHYSICS.SINGLE_ORBIT_PERIOD * CONFIG.FPS);
         const singleSysAngle = systemOrbitFrame * baseSysSpeed;
         const tripleSysAngle = systemOrbitFrame * (baseSysSpeed * 1.3333);
@@ -399,7 +399,6 @@ class StarSystemsManager {
             sysProgress = TimelineManager.easeInPopup(stage.p);
         }
 
-        // 繪製單星系與三星系
         this._drawReactSystem(ctx, this.singleSystem, singleSysAngle, baseSysSpeed, systemOrbitFrame, sysProgress, CONFIG.COLORS.SINGLE_STAR, "rgba(255,160,0,0.3)");
         this._drawReactSystem(ctx, this.tripleSystem, tripleSysAngle, baseSysSpeed * 1.3333, systemOrbitFrame, sysProgress, null, null, true);
 
@@ -407,11 +406,11 @@ class StarSystemsManager {
     }
 
     _drawReactSystem(ctx, sys, sysAngle, currentSysSpeed, systemOrbitFrame, progress, starColor, glowColor, isTriple = false) {
-        // 計算當前星系中心的即時空間坐標
+        // 即時中心坐標
         const sx = sys.cx + Math.cos(sysAngle) * sys.rx;
         const sy = sys.cy + Math.sin(sysAngle) * sys.ry;
 
-        // 1. 繪製星系環繞大軌道線
+        // 1. 大外圍公轉環線
         ctx.strokeStyle = "rgba(255,255,255,0.03)";
         ctx.lineWidth = 1.0;
         ctx.beginPath();
@@ -420,7 +419,7 @@ class StarSystemsManager {
 
         if (progress <= 0.05) return;
 
-        // 2. 繪製核心恆星 (其互繞旋轉與大軌道完全同步)
+        // 2. 核心恆星 (旋轉步進與公轉大框完全同歩)
         if (!isTriple) {
             this._drawGlowStar(ctx, sx, sy, sys.starSize, starColor, glowColor);
         } else {
@@ -429,7 +428,6 @@ class StarSystemsManager {
             const glowColors = ["rgba(255,0,120,0.25)", "rgba(0,180,255,0.25)", "rgba(180,255,0,0.25)"];
             for (let i = 0; i < 3; i++) {
                 if (i >= starLimit) break;
-                // 核心恆星互繞與主星系公轉幀數完美同步
                 const rotA = (i * Math.PI * 2) / 3 + systemOrbitFrame * currentSysSpeed * 0.5;
                 const tx = sx + Math.cos(rotA) * 14;
                 const ty = sy + Math.sin(rotA) * 10;
@@ -437,7 +435,7 @@ class StarSystemsManager {
             }
         }
 
-        // 3. 繪製交叉軌道與高速拉絲拖影行星
+        // 3. 交叉橢圓與運動軌跡殘影拉絲
         const totalP = sys.planets.length;
         const startOffset = isTriple ? 0.4 : 0.1;
         const pLimit = Math.floor((progress - startOffset) / (1.0 - startOffset) * (totalP + 1));
@@ -445,7 +443,7 @@ class StarSystemsManager {
         sys.planets.forEach((p, idx) => {
             if (idx >= pLimit) return;
 
-            // 繪製 React Logo 經典窄橢圓交叉軌道
+            // 繪製 React 經典窄橢圓交叉軌道
             ctx.strokeStyle = "rgba(255,255,255,0.04)";
             ctx.save();
             ctx.translate(sx, sy);
@@ -455,45 +453,51 @@ class StarSystemsManager {
             ctx.stroke();
             ctx.restore();
 
-            // 核心演算法：速度 = 基礎速度 * 行星公轉基本比率 * 可配置增益速度倍率 * 獨立隨機偏差值
+            // 行星當前位置計算公式 (完全綁定可配置速度)
             const combinedSpeedFactor = currentSysSpeed * CONFIG.PHYSICS.PLANET_BASE_RATIO * CONFIG.PHYSICS.PLANET_SPEED_SCALE * p.speedDeviation;
-
-            // 計算當前幀行星的旋轉相位角
             const currentPlanetAngle = p.angleOffset + systemOrbitFrame * combinedSpeedFactor;
 
-            // 計算當前幀的 X, Y 坐標位置
             const ox = Math.cos(currentPlanetAngle) * p.orbitA;
             const oy = Math.sin(currentPlanetAngle) * p.orbitB;
             const px = sx + ox * Math.cos(p.tilt) - oy * Math.sin(p.tilt);
             const py = sy + ox * Math.sin(p.tilt) + oy * Math.cos(p.tilt);
 
-            // 【新需求】精確計算「前一瞬間」的位置，用來渲染1像素粗、可配置長度的拉絲高質量偏置拖影
-            // 根據配置的拖影長度（CONFIG.PHYSICS.PLANET_TAIL_LENGTH），逆向求出前一個微小角度的坐標位置
-            const tailAngleOffset = CONFIG.PHYSICS.PLANET_TAIL_LENGTH * 0.0025;
-            const prevPlanetAngle = currentPlanetAngle - tailAngleOffset;
+            // 【新需求：真實運動軌跡殘影】
+            // 如果系統處於運行狀態，就往歷史記錄隊列添加當前的真實物理位置
+            if (systemOrbitFrame > 0 && progress >= 1.0) {
+                p.history.push({ x: px, y: py });
+                // 限制最大隊列數量等於配置的殘影長度
+                if (p.history.length > CONFIG.PHYSICS.PLANET_TAIL_LENGTH) {
+                    p.history.shift();
+                }
+            } else {
+                p.history = []; // 靜止或 Popup 階段清空殘影
+            }
 
-            // 如果大軌道本身也在前進，需逆向推導前一幀的星系大中心坐標 (若大中心靜止則無大影響)
-            const prevSysAngle = sysAngle - currentSysSpeed;
-            const prevSx = sys.cx + Math.cos(prevSysAngle) * sys.rx;
-            const prevSy = sys.cy + Math.sin(prevSysAngle) * sys.ry;
+            // 繪製 1 像素粗的物理殘影拉絲線路
+            if (p.history.length > 1) {
+                ctx.save();
+                ctx.lineWidth = 1.0; // 嚴格 1 像素粗
+                ctx.lineCap = "round";
 
-            const prevOx = Math.cos(prevPlanetAngle) * p.orbitA;
-            const prevOy = Math.sin(prevPlanetAngle) * p.orbitB;
-            const prevPx = prevSx + prevOx * Math.cos(p.tilt) - prevOy * Math.sin(p.tilt);
-            const prevPy = prevSy + prevOx * Math.sin(p.tilt) + prevOy * Math.cos(p.tilt);
+                for (let h = 1; h < p.history.length; h++) {
+                    const p1 = p.history[h - 1];
+                    const p2 = p.history[h];
 
-            // 繪製 1 像素粗的拉絲運動向量拖影細線
-            ctx.save();
-            ctx.strokeStyle = p.color;
-            ctx.lineWidth = 1.0; // 嚴格 1 像素粗
-            ctx.lineCap = "round";
-            ctx.beginPath();
-            ctx.moveTo(px, py);
-            ctx.lineTo(prevPx, prevPy);
-            ctx.stroke();
-            ctx.restore();
+                    // 計算隨路徑逐漸變淡的殘影透明度
+                    const alphaRatio = h / p.history.length;
+                    ctx.strokeStyle = p.color;
+                    ctx.globalAlpha = alphaRatio * 0.9; // 越靠近本體越亮
 
-            // 繪製行星本體球點
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            // 繪製行星球體
             ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.arc(px, py, p.size, 0, Math.PI * 2);
@@ -518,7 +522,7 @@ class StarSystemsManager {
     }
 }
 
-// 3.5 彗星粒子系統 (限制同時最多 2 顆，全亮色系配置，去隨機化預生成)
+// 3.5 彗星粒子系統 (限制最多2顆，全霓虹高亮亮色系，無raf隨機數)
 class CometManager {
     constructor() {
         this.activeComets = [];
@@ -589,6 +593,7 @@ class CometManager {
             c.x += c.speedX;
             c.y += c.speedY;
 
+            // 彗星前後皆採用高亮色系漸變，徹底撕裂宇宙暗空
             const g = ctx.createLinearGradient(c.x, c.y, c.x - c.speedX * 4, c.y - c.speedY * 4);
             g.addColorStop(0, c.color.start);
             g.addColorStop(1, c.color.end);
@@ -770,5 +775,5 @@ class GalaxyEngine {
     }
 }
 
-// 啟動瀏覽器宇宙粒子渲染引擎
+// 啟動終極版宇宙渲染引擎
 new GalaxyEngine();
