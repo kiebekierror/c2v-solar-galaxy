@@ -1,11 +1,14 @@
 {
-  "name": "solar-galaxy",
+  "name": "canvas 2 video",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "srv": "node src/server/index.js"
+    "srv": "node src/server/index.js",
+    "tree": "tree -I 'node_modules|ignore4now' && tree -I 'node_modules|ignore4now'|clip",
+    "cat": "combinefiles -i \"node_modules ignore4now .git eruda.js npmpacks package.json package-lock.json t.sh .gitignore\""
   },
   "dependencies": {
     "canvas": "file:canvas-3.2.3.tgz"
   }
 }
+
