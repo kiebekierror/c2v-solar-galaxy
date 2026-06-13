@@ -4,7 +4,7 @@
 export const CONFIG = {
     W: 1080,
     H: 1920,
-    FPS: 30,
+    FPS: 60,
 
     // 時間線設定 (單位：秒)
     TIMINGS: {
